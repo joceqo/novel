@@ -25,6 +25,18 @@ export {
   type EditorComponentProps,
   type ProjectFiles,
   type TemplateType,
+  // Multi-file editor components for custom implementations
+  EditorView as MultiFileEditorView,
+  Toolbar as MultiFileEditorToolbar,
+  FileExplorer as MultiFileEditorFileExplorer,
+  FileTabs as MultiFileEditorFileTabs,
+  Preview as MultiFileEditorPreview,
+  CodeMirrorEditor as MultiFileEditorCodeMirror,
+  // Multi-file editor utilities
+  TEMPLATES,
+  useDarkMode,
+  useWebContainer,
+  useExecution,
   HorizontalRule,
   ImageResizer,
   InputRule,
