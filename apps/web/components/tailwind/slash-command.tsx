@@ -1,6 +1,7 @@
 import {
   CheckSquare,
   Code,
+  Code2,
   Heading1,
   Heading2,
   Heading3,
@@ -103,6 +104,15 @@ export const suggestionItems = createSuggestionItems([
     searchTerms: ["codeblock"],
     icon: <Code size={18} />,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
+  },
+  {
+    title: "Code Editor",
+    description: "Multi-file code editor with live preview.",
+    searchTerms: ["code", "editor", "codemirror", "monaco", "programming", "sandbox", "project"],
+    icon: <Code2 size={18} />,
+    command: ({ editor, range }) => {
+      editor.chain().focus().deleteRange(range).setMultiFileEditor({ template: "react" }).run();
+    },
   },
   {
     title: "Image",

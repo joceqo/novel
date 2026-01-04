@@ -2,6 +2,7 @@ import {
   AIHighlight,
   CharacterCount,
   CodeBlockLowlight,
+  MultiFileEditor,
   Color,
   CustomKeymap,
   GlobalDragHandle,
@@ -148,6 +149,10 @@ const mathematics = Mathematics.configure({
 
 const characterCount = CharacterCount.configure();
 
+const multiFileEditor = MultiFileEditor.configure({
+  defaultTemplate: "react",
+});
+
 const markdownExtension = MarkdownExtension.configure({
   html: true,
   tightLists: true,
@@ -170,6 +175,7 @@ export const defaultExtensions = [
   horizontalRule,
   aiHighlight,
   codeBlockLowlight,
+  multiFileEditor,
   youtube,
   twitter,
   mathematics,
