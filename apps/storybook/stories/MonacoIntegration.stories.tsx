@@ -84,6 +84,7 @@ function MultiFileEditorWithMonaco({
     const fileKeys = Object.keys(TEMPLATES[initialTemplate]);
     return fileKeys.slice(0, 3);
   });
+  const [lockedTabs, setLockedTabs] = useState<Set<string>>(() => new Set(openTabs));
   const [showFileExplorer, setShowFileExplorer] = useState(true);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [executionState, setExecutionState] = useState<ExecutionState>({
@@ -108,6 +109,15 @@ function MultiFileEditorWithMonaco({
       setOpenTabs((prev) => [...prev, path]);
     }
   }, [openTabs]);
+
+  const handleFileDoubleClick = useCallback((path: string) => {
+    handleFileClick(path);
+    setLockedTabs((prev) => new Set([...prev, path]));
+  }, [handleFileClick]);
+
+  const handleTabDoubleClick = useCallback((path: string) => {
+    setLockedTabs((prev) => new Set([...prev, path]));
+  }, []);
 
   const handleTabClose = useCallback((path: string) => {
     setOpenTabs((prev) => {
@@ -188,6 +198,7 @@ function MultiFileEditorWithMonaco({
             activeFile={activeFile}
             openTabs={openTabs}
             onFileClick={handleFileClick}
+            onFileDoubleClick={handleFileDoubleClick}
             onAddFile={handleAddFile}
             onDeleteFile={handleDeleteFile}
             editable={true}
@@ -198,7 +209,9 @@ function MultiFileEditorWithMonaco({
           <FileTabs
             openTabs={openTabs}
             activeFile={activeFile}
+            lockedTabs={lockedTabs}
             onTabClick={setActiveFile}
+            onTabDoubleClick={handleTabDoubleClick}
             onTabClose={handleTabClose}
           />
 

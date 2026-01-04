@@ -53,6 +53,7 @@ export {
   CustomKeymap,
   TiptapLink,
   UpdatedImage,
+  Mermaid,
   Youtube,
   Twitter,
   Mathematics,

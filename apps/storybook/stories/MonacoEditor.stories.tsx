@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { EditorComponentProps } from "../../../packages/headless/src/extensions/multi-file-editor/types";
 

@@ -16,6 +16,7 @@ import { ImageResizer } from "./image-resizer";
 import { Twitter } from "./twitter";
 import { Mathematics } from "./mathematics";
 import UpdatedImage from "./updated-image";
+import { Mermaid } from "./mermaid";
 
 import CharacterCount from "@tiptap/extension-character-count";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
@@ -81,6 +82,7 @@ export {
   CustomKeymap,
   TiptapLink,
   UpdatedImage,
+  Mermaid,
   Youtube,
   Twitter,
   Mathematics,

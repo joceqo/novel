@@ -1,0 +1,583 @@
+/* Multi-File Editor Styles */
+
+/* ============================================
+   Root Variables
+   ============================================ */
+.novel-mfe {
+  /* Colors - cascade from host app CSS variables */
+  --mfe-bg-primary: var(--background, #1a1a1a);
+  --mfe-bg-secondary: var(--muted, #252525);
+  --mfe-bg-accent: var(--accent, #2a2d5a);
+  --mfe-bg-hover: var(--accent, #333);
+  --mfe-bg-success: #22c55e;
+  --mfe-bg-error: #ef4444;
+
+  --mfe-border: #1a1a1a;
+  --mfe-border-error: #fecaca;
+
+  --mfe-text-primary: var(--foreground, #fff);
+  --mfe-text-secondary: var(--muted-foreground, #888);
+  --mfe-text-muted: #666;
+  --mfe-accent: var(--primary, #6366f1);
+  --mfe-text-success: #22c55e;
+  --mfe-text-error: #ef4444;
+
+  --mfe-selection: #264f78;
+
+  /* Typography */
+  --mfe-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mfe-font-size-sm: 0.8125rem;
+  --mfe-font-size-xs: 0.75rem;
+
+  /* Transitions */
+  --mfe-transition: 150ms ease;
+
+  /* Layout */
+  --mfe-header-height: 40px;
+  --mfe-sidebar-width: 12rem;
+  --mfe-radius: 0.25rem;
+}
+
+/* ============================================
+   Container
+   ============================================ */
+.novel-mfe {
+  background-color: var(--mfe-bg-primary);
+  color: var(--mfe-text-primary);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: var(--mfe-font-size-sm);
+  container-type: inline-size;
+  container-name: mfe;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.novel-mfe * {
+  box-sizing: border-box;
+}
+
+.novel-mfe {
+  border: 1px solid var(--mfe-border);
+}
+
+.novel-mfe-editor-section {
+  background-color: var(--mfe-bg-primary, var(--background, #1a1a1a));
+  min-height: 0;
+}
+
+.novel-mfe-content {
+  background-color: var(--mfe-bg-primary, var(--background, #1a1a1a));
+  min-height: 0;
+}
+
+/* ============================================
+   Toolbar
+   ============================================ */
+.novel-mfe-toolbar {
+  background-color: var(--mfe-bg-secondary, var(--muted, #252525));
+  border-bottom: 1px solid var(--mfe-border, var(--border, #1a1a1a));
+}
+
+.novel-mfe-toolbar-btn {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-primary);
+  transition: background-color var(--mfe-transition);
+}
+
+.novel-mfe-toolbar-btn:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+.novel-mfe-toolbar-btn-run {
+  background-color: var(--mfe-bg-success);
+  border-color: var(--mfe-bg-success);
+}
+
+.novel-mfe-toolbar-btn-run:hover {
+  background-color: #16a34a;
+}
+
+.novel-mfe-toolbar-btn-stop {
+  background-color: var(--mfe-bg-error);
+  border-color: var(--mfe-bg-error);
+}
+
+.novel-mfe-toolbar-btn-stop:hover {
+  background-color: #dc2626;
+}
+
+.novel-mfe-toolbar-select {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-primary);
+}
+
+.novel-mfe-toolbar-hint {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-toolbar-label {
+  color: var(--mfe-text-secondary);
+}
+
+/* ============================================
+   Dialog
+   ============================================ */
+.novel-mfe-dialog {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-primary);
+}
+
+.novel-mfe-dialog-title {
+  color: var(--mfe-text-primary);
+}
+
+.novel-mfe-dialog-text {
+  color: #aaa;
+}
+
+.novel-mfe-dialog-code {
+  background-color: #0d0d0d;
+  color: var(--mfe-text-primary);
+}
+
+.novel-mfe-dialog-note {
+  color: var(--mfe-text-muted);
+}
+
+/* ============================================
+   File Explorer
+   ============================================ */
+.novel-mfe-explorer {
+  background-color: var(--mfe-bg-secondary, var(--muted, #252525));
+  border-right: 1px solid var(--mfe-border, var(--border, #1a1a1a));
+}
+
+.novel-mfe-explorer-header {
+  border-bottom: 1px solid var(--mfe-border);
+}
+
+.novel-mfe-explorer-title {
+  color: var(--mfe-text-secondary);
+  font-size: var(--mfe-font-size-xs);
+  font-weight: 500;
+}
+
+.novel-mfe-explorer-add {
+  color: var(--mfe-accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--mfe-font-size-xs);
+}
+
+.novel-mfe-explorer-add:hover {
+  text-decoration: underline;
+}
+
+.novel-mfe-explorer-input {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-primary);
+  font-size: var(--mfe-font-size-xs);
+}
+
+.novel-mfe-explorer-input:focus {
+  outline: none;
+  border-color: var(--mfe-accent);
+}
+
+/* Folder Item */
+.novel-mfe-folder-item {
+  color: var(--mfe-text-secondary);
+  font-size: var(--mfe-font-size-xs);
+  transition: background-color var(--mfe-transition);
+}
+
+.novel-mfe-folder-item:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+.novel-mfe-folder-chevron {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-folder-icon {
+  color: var(--mfe-text-secondary);
+  opacity: 0.8;
+}
+
+/* File Item */
+.novel-mfe-file-item {
+  color: var(--mfe-text-secondary);
+  font-size: var(--mfe-font-size-xs);
+  transition: background-color var(--mfe-transition);
+}
+
+.novel-mfe-file-item:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+.novel-mfe-file-item[data-active="true"] {
+  background-color: var(--mfe-bg-accent);
+  color: var(--mfe-accent);
+}
+
+.novel-mfe-file-icon {
+  opacity: 0.7;
+}
+
+.novel-mfe-file-indicator {
+  background-color: var(--mfe-text-muted);
+}
+
+.novel-mfe-file-indicator[data-open="true"] {
+  background-color: var(--mfe-text-success);
+}
+
+/* File menu button - hidden by default, shown on hover */
+.novel-mfe-file-menu {
+  visibility: hidden;
+  opacity: 0;
+  color: var(--mfe-text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--mfe-transition), visibility var(--mfe-transition);
+}
+
+.novel-mfe-file-item:hover .novel-mfe-file-menu,
+.novel-mfe-file-menu[data-open="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.novel-mfe-file-menu:hover {
+  color: var(--mfe-text-primary);
+  background-color: var(--mfe-bg-hover);
+}
+
+/* File menu popover */
+.novel-mfe-file-menu-popover {
+  background-color: var(--mfe-bg-primary, #1a1a1a);
+  border: 1px solid var(--mfe-border, #333);
+  border-radius: var(--mfe-radius, 0.25rem);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  min-width: 120px;
+  padding: 4px;
+  z-index: 9999;
+}
+
+.novel-mfe-file-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--mfe-radius, 0.25rem);
+  background: none;
+  color: var(--mfe-text-primary, #fff);
+  font-size: var(--mfe-font-size-xs, 0.75rem);
+  cursor: pointer;
+  transition: background-color var(--mfe-transition);
+}
+
+.novel-mfe-file-menu-item:hover {
+  background-color: var(--mfe-bg-hover, #333);
+}
+
+.novel-mfe-file-menu-item-danger {
+  color: var(--mfe-text-error, #ef4444);
+}
+
+.novel-mfe-file-menu-item-danger:hover {
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+/* ============================================
+   File Tabs
+   ============================================ */
+.novel-mfe-tabs {
+  background-color: var(--mfe-bg-secondary, var(--muted, #252525));
+  border-bottom: 1px solid var(--mfe-border, var(--border, #1a1a1a));
+  scrollbar-width: thin;
+  scrollbar-color: var(--mfe-text-muted) transparent;
+}
+
+.novel-mfe-tabs::-webkit-scrollbar {
+  height: 3px;
+}
+
+.novel-mfe-tabs::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.novel-mfe-tabs::-webkit-scrollbar-thumb {
+  background-color: var(--mfe-text-muted);
+  border-radius: 3px;
+}
+
+.novel-mfe-tabs::-webkit-scrollbar-thumb:hover {
+  background-color: var(--mfe-text-secondary);
+}
+
+/* Tab Item */
+.novel-mfe-tab {
+  background-color: transparent;
+  color: var(--mfe-text-secondary);
+  border-right: 1px solid var(--mfe-border);
+  border-bottom: 2px solid transparent;
+  transition: background-color var(--mfe-transition), color var(--mfe-transition);
+}
+
+.novel-mfe-tab:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+.novel-mfe-tab[data-active="true"] {
+  background-color: var(--mfe-bg-primary);
+  color: var(--mfe-text-primary);
+  border-bottom-color: var(--mfe-accent);
+}
+
+.novel-mfe-tab-icon {
+  opacity: 0.7;
+}
+
+.novel-mfe-tab-name {
+  /* Preview tabs (unlocked) are italic */
+}
+
+.novel-mfe-tab-name[data-locked="false"] {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+/* Close button - hidden by default, shown on hover or active */
+.novel-mfe-tab-close {
+  visibility: hidden;
+  opacity: 0;
+  color: var(--mfe-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: opacity var(--mfe-transition), visibility var(--mfe-transition), background-color var(--mfe-transition);
+}
+
+.novel-mfe-tab:hover .novel-mfe-tab-close,
+.novel-mfe-tab[data-active="true"] .novel-mfe-tab-close {
+  visibility: visible;
+  opacity: 1;
+}
+
+.novel-mfe-tab-close:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+/* ============================================
+   CodeMirror Editor
+   ============================================ */
+.novel-mfe-editor {
+  background-color: var(--mfe-bg-primary, var(--background, #1a1a1a));
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-mfe-editor .cm-editor {
+  flex: 1;
+  min-height: 0;
+  height: 100% !important;
+  max-height: 100%;
+  background-color: var(--mfe-bg-primary, var(--background, #1a1a1a));
+  color: var(--mfe-text-primary, var(--foreground, #fff));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+}
+
+.novel-mfe-editor .cm-scroller {
+  font-family: var(--mfe-font-mono);
+  overflow: auto !important;
+  flex: 1;
+  min-height: 0;
+}
+
+.novel-mfe-editor .cm-content {
+  caret-color: var(--mfe-text-primary);
+  padding: 0.75rem 0;
+}
+
+.novel-mfe-editor .cm-gutters {
+  background-color: var(--mfe-bg-primary);
+  color: var(--mfe-text-muted);
+  border: none;
+  border-right: 1px solid var(--mfe-border);
+}
+
+.novel-mfe-editor .cm-activeLineGutter {
+  background-color: var(--mfe-bg-accent);
+}
+
+.novel-mfe-editor .cm-activeLine {
+  background-color: var(--mfe-bg-accent);
+}
+
+.novel-mfe-editor .cm-selectionBackground,
+.novel-mfe-editor.cm-focused .cm-selectionBackground {
+  background-color: var(--mfe-selection) !important;
+}
+
+.novel-mfe-editor .cm-cursor {
+  border-left-color: var(--mfe-text-primary);
+}
+
+/* ============================================
+   Preview Panel
+   ============================================ */
+.novel-mfe-preview {
+  background-color: var(--mfe-bg-secondary);
+}
+
+.novel-mfe-preview-header {
+  background-color: var(--mfe-bg-secondary);
+  border-bottom: 1px solid var(--mfe-border);
+}
+
+.novel-mfe-preview-title {
+  color: var(--mfe-text-secondary);
+}
+
+.novel-mfe-preview-status {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-preview-status[data-status="running"] {
+  color: var(--mfe-text-success);
+}
+
+.novel-mfe-preview-status[data-status="error"] {
+  color: var(--mfe-text-error);
+}
+
+.novel-mfe-preview-btn {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-primary);
+}
+
+.novel-mfe-preview-iframe {
+  background-color: #fff;
+}
+
+.novel-mfe-preview-logs {
+  background-color: var(--mfe-bg-primary);
+  color: var(--mfe-text-secondary);
+  font-family: var(--mfe-font-mono);
+  font-size: var(--mfe-font-size-xs);
+}
+
+.novel-mfe-preview-error {
+  background-color: #fef2f2;
+  border-bottom: 1px solid var(--mfe-border-error);
+  color: #dc2626;
+}
+
+.novel-mfe-preview-error-clear {
+  color: #dc2626;
+}
+
+.novel-mfe-preview-error-item {
+  color: #dc2626;
+}
+
+.novel-mfe-preview-error-text {
+  color: var(--mfe-text-error);
+}
+
+.novel-mfe-preview-collapsed {
+  background-color: var(--mfe-bg-secondary);
+  border-top: 1px solid var(--mfe-border);
+}
+
+.novel-mfe-preview-toggle {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-preview-url {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-preview-stop-btn {
+  background-color: var(--mfe-bg-primary);
+  border: 1px solid var(--mfe-border);
+  color: var(--mfe-text-error);
+}
+
+/* ============================================
+   Collapsed State
+   ============================================ */
+.novel-mfe-collapsed {
+  background-color: var(--mfe-bg-secondary);
+  border: 1px solid var(--mfe-border);
+  font-family: var(--mfe-font-mono);
+  cursor: pointer;
+  transition: box-shadow var(--mfe-transition);
+}
+
+.novel-mfe-collapsed:hover {
+  background-color: var(--mfe-bg-hover);
+}
+
+.novel-mfe-collapsed[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--mfe-accent);
+}
+
+.novel-mfe-collapsed-icon {
+  color: var(--mfe-accent);
+}
+
+.novel-mfe-collapsed-count {
+  color: var(--mfe-text-muted);
+}
+
+.novel-mfe-collapsed-preview {
+  color: var(--mfe-text-primary);
+}
+
+/* ============================================
+   Responsive - Container Queries
+   ============================================ */
+.novel-mfe-content {
+  /* Default: side by side */
+  min-height: 0;
+}
+
+.novel-mfe-editor-preview {
+  /* Default: row layout */
+  min-height: 0;
+}
+
+.novel-mfe-preview-panel {
+  border-left: 1px solid var(--mfe-border);
+}
+
+@container mfe (max-width: 700px) {
+  .novel-mfe-editor-preview {
+    flex-direction: column;
+  }
+
+  .novel-mfe-preview-panel {
+    border-left: none;
+    border-top: 1px solid var(--mfe-border);
+    min-height: 200px;
+  }
+}

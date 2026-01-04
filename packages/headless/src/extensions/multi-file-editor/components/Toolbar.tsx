@@ -19,62 +19,29 @@ interface ToolbarProps {
 function CrossOriginDialog({ onClose }: { onClose: () => void }) {
   return (
     <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.7)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 9999,
-      }}
+      className="fixed inset-0 flex items-center justify-center z-[9999]"
+      style={{ backgroundColor: "rgba(0, 0, 0, 0.7)" }}
       onClick={onClose}
     >
       <div
-        style={{
-          backgroundColor: "var(--novel-mfe-bg-primary, #1a1a1a)",
-          border: "1px solid var(--novel-mfe-border-default, #444)",
-          borderRadius: "0.5rem",
-          padding: "1.5rem",
-          maxWidth: "500px",
-          width: "90%",
-          color: "var(--novel-mfe-text-primary, #fff)",
-        }}
+        className="novel-mfe-dialog rounded-lg p-6 max-w-[500px] w-[90%]"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 style={{ margin: "0 0 1rem", fontSize: "1.125rem", fontWeight: 600 }}>
+        <h3 className="novel-mfe-dialog-title m-0 mb-4 text-lg font-semibold">
           Cross-Origin Isolation Required
         </h3>
-        <p style={{ margin: "0 0 1rem", fontSize: "0.875rem", lineHeight: 1.6, color: "#aaa" }}>
+        <p className="novel-mfe-dialog-text m-0 mb-4 text-sm leading-relaxed">
           WebContainers require <strong>Cross-Origin Isolation</strong> headers to run code in the browser.
           Your server needs to send these HTTP headers:
         </p>
-        <pre
-          style={{
-            backgroundColor: "#0d0d0d",
-            padding: "0.75rem",
-            borderRadius: "0.25rem",
-            fontSize: "0.75rem",
-            overflow: "auto",
-            margin: "0 0 1rem",
-          }}
-        >
+        <pre className="novel-mfe-dialog-code m-0 mb-4 p-3 rounded text-xs overflow-auto">
 {`Cross-Origin-Embedder-Policy: require-corp
 Cross-Origin-Opener-Policy: same-origin`}
         </pre>
-        <p style={{ margin: "0 0 1rem", fontSize: "0.875rem", color: "#aaa" }}>
+        <p className="novel-mfe-dialog-text m-0 mb-4 text-sm">
           <strong>Next.js example</strong> (next.config.js):
         </p>
-        <pre
-          style={{
-            backgroundColor: "#0d0d0d",
-            padding: "0.75rem",
-            borderRadius: "0.25rem",
-            fontSize: "0.7rem",
-            overflow: "auto",
-            margin: "0 0 1rem",
-          }}
-        >
+        <pre className="novel-mfe-dialog-code m-0 mb-4 p-3 rounded text-[0.7rem] overflow-auto">
 {`async headers() {
   return [{
     source: "/:path*",
@@ -85,37 +52,21 @@ Cross-Origin-Opener-Policy: same-origin`}
   }];
 }`}
         </pre>
-        <p style={{ margin: "0 0 1rem", fontSize: "0.75rem", color: "#888" }}>
+        <p className="novel-mfe-dialog-note m-0 mb-4 text-xs">
           Note: These headers may affect loading external resources. Use <code>credentialless</code> instead of <code>require-corp</code> if you have issues.
         </p>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+        <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={() => window.open("https://webcontainers.io/guides/configuring-headers", "_blank")}
-            style={{
-              fontSize: "0.75rem",
-              padding: "0.5rem 1rem",
-              borderRadius: "0.25rem",
-              backgroundColor: "transparent",
-              border: "1px solid #444",
-              color: "#fff",
-              cursor: "pointer",
-            }}
+            className="novel-mfe-toolbar-btn px-4 py-2 rounded text-xs cursor-pointer"
           >
             Learn More
           </button>
           <button
             type="button"
             onClick={onClose}
-            style={{
-              fontSize: "0.75rem",
-              padding: "0.5rem 1rem",
-              borderRadius: "0.25rem",
-              backgroundColor: "#22c55e",
-              border: "none",
-              color: "#fff",
-              cursor: "pointer",
-            }}
+            className="novel-mfe-toolbar-btn-run px-4 py-2 rounded text-xs cursor-pointer text-white border-none"
           >
             Got it
           </button>
@@ -147,43 +98,20 @@ export function Toolbar({
     }
     onRun();
   };
+
   return (
-    <div
-      className="novel-mfe-toolbar"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "0.75rem",
-        backgroundColor: "var(--novel-mfe-bg-muted, var(--muted, #252525))",
-        borderBottom: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-      }}
-    >
+    <div className="novel-mfe-toolbar flex items-center justify-between p-3">
       {/* Left side */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+      <div className="flex items-center gap-2">
         {showTemplateSelector && (
           <>
-            <span
-              style={{
-                fontSize: "0.875rem",
-                fontWeight: 500,
-                color: "var(--novel-mfe-text-secondary, var(--muted-foreground, #888))",
-              }}
-            >
+            <span className="novel-mfe-toolbar-label text-sm font-medium">
               Template:
             </span>
             <select
               value={template}
               onChange={(e) => onTemplateChange(e.target.value as TemplateType)}
-              style={{
-                fontSize: "0.75rem",
-                borderRadius: "0.25rem",
-                padding: "0.25rem 0.5rem",
-                backgroundColor: "var(--novel-mfe-bg-primary, var(--background, #1a1a1a))",
-                border: "1px solid var(--novel-mfe-border-default, var(--border, #444))",
-                color: "var(--novel-mfe-text-primary, var(--foreground, #fff))",
-                cursor: "pointer",
-              }}
+              className="novel-mfe-toolbar-select text-xs rounded px-2 py-1 cursor-pointer"
             >
               <option value="react">React</option>
               <option value="vanilla">Vanilla JS</option>
@@ -195,26 +123,14 @@ export function Toolbar({
       </div>
 
       {/* Right side */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+      <div className="flex items-center gap-2">
         {/* Run/Stop Button */}
         {showRunButton && canRun && (
           isRunning ? (
             <button
               type="button"
               onClick={onStop}
-              style={{
-                fontSize: "0.75rem",
-                padding: "0.25rem 0.75rem",
-                borderRadius: "0.25rem",
-                fontWeight: 500,
-                display: "flex",
-                alignItems: "center",
-                gap: "0.25rem",
-                backgroundColor: "var(--novel-mfe-bg-error, #ef4444)",
-                color: "white",
-                border: "none",
-                cursor: "pointer",
-              }}
+              className="novel-mfe-toolbar-btn-stop flex items-center gap-1 px-3 py-1 rounded text-xs font-medium cursor-pointer text-white border-none"
               title="Stop execution"
             >
               <span>■</span> Stop
@@ -223,19 +139,7 @@ export function Toolbar({
             <button
               type="button"
               onClick={handleRun}
-              style={{
-                fontSize: "0.75rem",
-                padding: "0.25rem 0.75rem",
-                borderRadius: "0.25rem",
-                fontWeight: 500,
-                display: "flex",
-                alignItems: "center",
-                gap: "0.25rem",
-                backgroundColor: "var(--novel-mfe-bg-success, #22c55e)",
-                color: "white",
-                border: "none",
-                cursor: "pointer",
-              }}
+              className="novel-mfe-toolbar-btn-run flex items-center gap-1 px-3 py-1 rounded text-xs font-medium cursor-pointer text-white border-none"
               title="Run code"
             >
               <span>▶</span> Run
@@ -247,26 +151,13 @@ export function Toolbar({
         <button
           type="button"
           onClick={onToggleFileExplorer}
-          style={{
-            fontSize: "0.75rem",
-            padding: "0.25rem 0.5rem",
-            borderRadius: "0.25rem",
-            backgroundColor: "var(--novel-mfe-bg-primary, var(--background, #1a1a1a))",
-            border: "1px solid var(--novel-mfe-border-default, var(--border, #444))",
-            color: "var(--novel-mfe-text-primary, var(--foreground, #fff))",
-            cursor: "pointer",
-          }}
+          className="novel-mfe-toolbar-btn px-2 py-1 rounded text-xs cursor-pointer"
         >
           {showFileExplorer ? "Hide Files" : "Show Files"}
         </button>
 
         {/* ESC hint */}
-        <span
-          style={{
-            fontSize: "0.75rem",
-            color: "var(--novel-mfe-text-muted, var(--muted-foreground, #666))",
-          }}
-        >
+        <span className="novel-mfe-toolbar-hint text-xs">
           ESC to exit
         </span>
       </div>

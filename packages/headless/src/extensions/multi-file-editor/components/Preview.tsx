@@ -53,47 +53,30 @@ export function Preview({
     }
   };
 
-  const getStatusColor = () => {
+  const getStatusDataAttr = () => {
     switch (state.status) {
       case "ready":
-        return "var(--novel-mfe-text-success, #22c55e)";
+        return "running";
       case "error":
-        return "var(--novel-mfe-text-error, #ef4444)";
+        return "error";
       default:
-        return "var(--novel-mfe-text-secondary, #888)";
+        return "idle";
     }
   };
 
   if (isCollapsed) {
     return (
-      <div
-        style={{
-          padding: "0.5rem 0.75rem",
-          backgroundColor: "var(--novel-mfe-bg-muted, var(--muted, #252525))",
-          borderTop: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
+      <div className="novel-mfe-preview-collapsed flex items-center justify-between px-3 py-2">
         <span
-          style={{
-            fontSize: "0.75rem",
-            color: getStatusColor(),
-          }}
+          className="novel-mfe-preview-status text-xs"
+          data-status={getStatusDataAttr()}
         >
           {getStatusText()}
         </span>
         <button
           type="button"
           onClick={onCollapse}
-          style={{
-            fontSize: "0.75rem",
-            color: "var(--novel-mfe-text-muted, #666)",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-          }}
+          className="novel-mfe-preview-toggle text-xs cursor-pointer bg-transparent border-none"
         >
           ▲ Expand
         </button>
@@ -102,70 +85,31 @@ export function Preview({
   }
 
   return (
-    <div
-      className="novel-mfe-preview"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        borderTop: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-        height: "300px",
-      }}
-    >
+    <div className="novel-mfe-preview flex flex-col h-[300px]">
       {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0.25rem 0.75rem",
-          backgroundColor: "var(--novel-mfe-bg-muted, var(--muted, #252525))",
-          borderBottom: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span
-            style={{
-              fontSize: "0.75rem",
-              fontWeight: 500,
-              color: "var(--novel-mfe-text-secondary, #888)",
-            }}
-          >
+      <div className="novel-mfe-preview-header flex items-center justify-between px-3 shrink-0 h-9">
+        <div className="flex items-center gap-2">
+          <span className="novel-mfe-preview-title text-xs font-medium">
             Preview
           </span>
           <span
-            style={{
-              fontSize: "0.75rem",
-              color: getStatusColor(),
-            }}
+            className="novel-mfe-preview-status text-xs"
+            data-status={getStatusDataAttr()}
           >
             {getStatusText()}
           </span>
           {state.previewUrl && (
-            <span
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--novel-mfe-text-muted, #666)",
-              }}
-            >
+            <span className="novel-mfe-preview-url text-xs">
               {state.previewUrl}
             </span>
           )}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <div className="flex items-center gap-2">
           {state.status !== "idle" && (
             <button
               type="button"
               onClick={onStop}
-              style={{
-                fontSize: "0.75rem",
-                padding: "0.125rem 0.5rem",
-                borderRadius: "0.25rem",
-                backgroundColor: "var(--novel-mfe-bg-primary, var(--background, #1a1a1a))",
-                border: "1px solid var(--novel-mfe-border-default, var(--border, #444))",
-                color: "var(--novel-mfe-text-error, #ef4444)",
-                cursor: "pointer",
-              }}
+              className="novel-mfe-preview-stop-btn px-2 py-0.5 rounded text-xs cursor-pointer"
             >
               Stop
             </button>
@@ -173,13 +117,7 @@ export function Preview({
           <button
             type="button"
             onClick={onCollapse}
-            style={{
-              fontSize: "0.75rem",
-              color: "var(--novel-mfe-text-muted, #666)",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-            }}
+            className="novel-mfe-preview-toggle text-xs cursor-pointer bg-transparent border-none"
           >
             ▼
           </button>
@@ -188,42 +126,15 @@ export function Preview({
 
       {/* Runtime errors */}
       {iframeErrors.length > 0 && (
-        <div
-          style={{
-            padding: "0.5rem 0.75rem",
-            overflowY: "auto",
-            maxHeight: "6rem",
-            backgroundColor: "var(--novel-mfe-bg-error, #fef2f2)",
-            borderBottom: "1px solid var(--novel-mfe-border-error, #fecaca)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "0.25rem",
-            }}
-          >
-            <span
-              style={{
-                fontSize: "0.75rem",
-                fontWeight: 500,
-                color: "var(--novel-mfe-text-error, #dc2626)",
-              }}
-            >
+        <div className="novel-mfe-preview-error px-3 py-2 overflow-y-auto max-h-24">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs font-medium">
               Runtime Errors ({iframeErrors.length})
             </span>
             <button
               type="button"
               onClick={() => setIframeErrors([])}
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--novel-mfe-text-error, #dc2626)",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-              }}
+              className="novel-mfe-preview-error-clear text-xs cursor-pointer bg-transparent border-none"
             >
               Clear
             </button>
@@ -231,12 +142,7 @@ export function Preview({
           {iframeErrors.map((error, index) => (
             <div
               key={`${error}-${index}`}
-              style={{
-                fontSize: "0.75rem",
-                fontFamily: "monospace",
-                padding: "0.25rem 0",
-                color: "var(--novel-mfe-text-error, #dc2626)",
-              }}
+              className="novel-mfe-preview-error-item text-xs font-mono py-1"
             >
               {error}
             </div>
@@ -249,29 +155,12 @@ export function Preview({
         <iframe
           src={state.previewUrl}
           title="Preview"
-          style={{
-            flex: 1,
-            width: "100%",
-            border: "none",
-            backgroundColor: "white",
-          }}
+          className="novel-mfe-preview-iframe flex-1 w-full border-none"
         />
       ) : (
-        <div
-          style={{
-            flex: 1,
-            padding: "0.75rem",
-            overflowY: "auto",
-            backgroundColor: "var(--novel-mfe-bg-primary, var(--background, #1a1a1a))",
-            fontFamily: "monospace",
-            fontSize: "0.75rem",
-            color: "var(--novel-mfe-text-secondary, #888)",
-          }}
-        >
+        <div className="novel-mfe-preview-logs flex-1 p-3 overflow-y-auto">
           {state.error ? (
-            <div style={{ color: "var(--novel-mfe-text-error, #ef4444)" }}>
-              {state.error}
-            </div>
+            <div className="novel-mfe-preview-error-text">{state.error}</div>
           ) : (
             state.logs.map((log, index) => (
               <div key={`${log.slice(0, 20)}-${index}`}>{log}</div>

@@ -38,6 +38,7 @@ function StandaloneEditor({
     return fileKeys.slice(0, 3);
   });
   const [showFileExplorer, setShowFileExplorer] = useState(initialShowFileExplorer);
+  const [lockedTabs, setLockedTabs] = useState<Set<string>>(() => new Set());
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [executionState, setExecutionState] = useState<ExecutionState>({
     status: "idle",
@@ -48,20 +49,77 @@ function StandaloneEditor({
 
   const handleTemplateChange = useCallback((newTemplate: TemplateType) => {
     const newFiles = TEMPLATES[newTemplate];
+    const newTabs = Object.keys(newFiles).slice(0, 3);
     setTemplate(newTemplate);
     setFiles(newFiles);
     const firstFile = Object.keys(newFiles)[0];
     setActiveFile(firstFile);
-    setOpenTabs(Object.keys(newFiles).slice(0, 3));
+    setOpenTabs(newTabs);
+    setLockedTabs(new Set(newTabs));
     setExecutionState({ status: "idle", previewUrl: null, logs: [], error: null });
   }, []);
 
+  // Handle file click - preview behavior (replace unlocked tab)
   const handleFileClick = useCallback((path: string) => {
-    setActiveFile(path);
-    if (!openTabs.includes(path)) {
-      setOpenTabs((prev) => [...prev, path]);
+    // If file is already open, just switch to it
+    if (openTabs.includes(path)) {
+      setActiveFile(path);
+      return;
     }
-  }, [openTabs]);
+
+    // If current active tab is unlocked (preview), replace it
+    if (!lockedTabs.has(activeFile) && openTabs.includes(activeFile)) {
+      const idx = openTabs.indexOf(activeFile);
+      const newTabs = [...openTabs];
+      newTabs[idx] = path;
+      setOpenTabs(newTabs);
+      setActiveFile(path);
+      // Remove old file from locked tabs
+      setLockedTabs((prev) => {
+        const next = new Set(prev);
+        next.delete(activeFile);
+        return next;
+      });
+    } else {
+      // Add new tab (unlocked/preview)
+      setOpenTabs((prev) => [...prev, path]);
+      setActiveFile(path);
+    }
+  }, [openTabs, activeFile, lockedTabs]);
+
+  // Handle file double click - open and lock
+  const handleFileDoubleClick = useCallback((path: string) => {
+    // If file is already open, just lock it
+    if (openTabs.includes(path)) {
+      setActiveFile(path);
+      setLockedTabs((prev) => new Set([...prev, path]));
+      return;
+    }
+
+    // If current active tab is unlocked, replace and lock
+    if (!lockedTabs.has(activeFile) && openTabs.includes(activeFile)) {
+      const idx = openTabs.indexOf(activeFile);
+      const newTabs = [...openTabs];
+      newTabs[idx] = path;
+      setOpenTabs(newTabs);
+      setActiveFile(path);
+      setLockedTabs((prev) => {
+        const next = new Set(prev);
+        next.delete(activeFile);
+        next.add(path);
+        return next;
+      });
+    } else {
+      // Add new tab and lock it
+      setOpenTabs((prev) => [...prev, path]);
+      setActiveFile(path);
+      setLockedTabs((prev) => new Set([...prev, path]));
+    }
+  }, [openTabs, activeFile, lockedTabs]);
+
+  const handleTabDoubleClick = useCallback((path: string) => {
+    setLockedTabs((prev) => new Set([...prev, path]));
+  }, []);
 
   const handleTabClose = useCallback((path: string) => {
     setOpenTabs((prev) => {
@@ -70,6 +128,11 @@ function StandaloneEditor({
         setActiveFile(newTabs[newTabs.length - 1]);
       }
       return newTabs;
+    });
+    setLockedTabs((prev) => {
+      const next = new Set(prev);
+      next.delete(path);
+      return next;
     });
   }, [activeFile]);
 
@@ -94,6 +157,32 @@ function StandaloneEditor({
     }
   }, [activeFile, files]);
 
+  const handleRenameFile = useCallback((oldName: string, newName: string) => {
+    setFiles((prev) => {
+      if (!prev[oldName] || prev[newName]) return prev;
+      const updatedFiles: ProjectFiles = {};
+      for (const key of Object.keys(prev)) {
+        if (key === oldName) {
+          updatedFiles[newName] = prev[oldName];
+        } else {
+          updatedFiles[key] = prev[key];
+        }
+      }
+      return updatedFiles;
+    });
+    setOpenTabs((prev) => prev.map((t) => (t === oldName ? newName : t)));
+    setLockedTabs((prev) => {
+      const next = new Set<string>();
+      for (const tab of prev) {
+        next.add(tab === oldName ? newName : tab);
+      }
+      return next;
+    });
+    if (activeFile === oldName) {
+      setActiveFile(newName);
+    }
+  }, [activeFile]);
+
   const handleContentChange = useCallback((content: string) => {
     setFiles((prev) => ({
       ...prev,
@@ -114,16 +203,7 @@ function StandaloneEditor({
   const currentFile = files[activeFile];
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100%",
-        backgroundColor: "#1a1a1a",
-        color: "#fff",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-      }}
-    >
+    <div className="novel-mfe flex flex-col h-full min-h-0">
       {showToolbar && (
         <Toolbar
           template={template}
@@ -139,50 +219,56 @@ function StandaloneEditor({
         />
       )}
 
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      <div className="novel-mfe-content flex flex-1 overflow-hidden min-h-0">
         {showFileExplorer && (
           <FileExplorer
             files={files}
             activeFile={activeFile}
             openTabs={openTabs}
             onFileClick={handleFileClick}
+            onFileDoubleClick={handleFileDoubleClick}
             onAddFile={handleAddFile}
+            onRenameFile={handleRenameFile}
             onDeleteFile={handleDeleteFile}
             editable={true}
           />
         )}
 
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <FileTabs
-            openTabs={openTabs}
-            activeFile={activeFile}
-            onTabClick={setActiveFile}
-            onTabClose={handleTabClose}
-          />
-
-          <div style={{ flex: 1, overflow: "hidden" }}>
-            {currentFile && (
-              <CodeMirrorEditor
-                value={currentFile.content}
-                language={currentFile.language}
-                onChange={handleContentChange}
-                editable={true}
-                isDarkMode={true}
-              />
-            )}
-          </div>
-        </div>
-
-        {showPreview && (
-          <div style={{ width: "40%", borderLeft: "1px solid #333" }}>
-            <Preview
-              state={executionState}
-              onStop={handleStop}
-              onCollapse={() => setIsCollapsed((v) => !v)}
-              isCollapsed={isCollapsed}
+        <div className="novel-mfe-editor-preview flex flex-1 min-w-0 min-h-0 overflow-hidden">
+          <div className="novel-mfe-editor-section flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+            <FileTabs
+              openTabs={openTabs}
+              activeFile={activeFile}
+              lockedTabs={lockedTabs}
+              onTabClick={setActiveFile}
+              onTabDoubleClick={handleTabDoubleClick}
+              onTabClose={handleTabClose}
             />
+
+            <div className="novel-mfe-editor flex-1 min-h-0 overflow-hidden">
+              {currentFile && (
+                <CodeMirrorEditor
+                  value={currentFile.content}
+                  language={currentFile.language}
+                  onChange={handleContentChange}
+                  editable={true}
+                  isDarkMode={true}
+                />
+              )}
+            </div>
           </div>
-        )}
+
+          {showPreview && (
+            <div className="novel-mfe-preview-panel flex flex-col w-[40%] min-w-[300px]">
+              <Preview
+                state={executionState}
+                onStop={handleStop}
+                onCollapse={() => setIsCollapsed((v) => !v)}
+                isCollapsed={isCollapsed}
+              />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

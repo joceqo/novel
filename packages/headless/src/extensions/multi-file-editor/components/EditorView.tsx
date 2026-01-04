@@ -65,6 +65,12 @@ export function EditorView({
     return fileKeys.slice(0, Math.min(3, fileKeys.length));
   });
 
+  // Locked tabs are "permanent", unlocked tabs are "preview" and get replaced
+  const [lockedTabs, setLockedTabs] = useState<Set<string>>(() => {
+    // Initially, no tabs are locked (all are preview)
+    return new Set();
+  });
+
   const [isEditing, setIsEditing] = useState(false);
   const [userExitedEditing, setUserExitedEditing] = useState(false);
   const [showFileExplorer, setShowFileExplorer] = useState(options.showFileExplorer);
@@ -84,7 +90,7 @@ export function EditorView({
   // Check if we can run
   const canRun = isFrontendProject(files) || !!options.onExecute;
 
-  // Handle content change
+  // Handle content change - also locks the tab
   const handleContentChange = useCallback(
     (newContent: string) => {
       const currentFile = files[activeFile];
@@ -102,17 +108,30 @@ export function EditorView({
       updateAttributes({
         files: JSON.stringify(updatedFiles),
       });
+
+      // Auto-lock tab when editing
+      if (!lockedTabs.has(activeFile)) {
+        setLockedTabs((prev) => new Set([...prev, activeFile]));
+      }
     },
-    [files, activeFile, updateAttributes]
+    [files, activeFile, lockedTabs, updateAttributes]
   );
 
-  // Handle tab click
+  // Handle tab click - just switch to the tab
   const handleTabClick = useCallback(
     (fileName: string) => {
       setActiveFile(fileName);
       updateAttributes({ activeFile: fileName });
     },
     [updateAttributes]
+  );
+
+  // Handle tab double click - lock the tab
+  const handleTabDoubleClick = useCallback(
+    (fileName: string) => {
+      setLockedTabs((prev) => new Set([...prev, fileName]));
+    },
+    []
   );
 
   // Handle tab close
@@ -123,6 +142,13 @@ export function EditorView({
       const updatedTabs = openTabs.filter((tab) => tab !== fileName);
       setOpenTabs(updatedTabs);
       updateAttributes({ openTabs: JSON.stringify(updatedTabs) });
+
+      // Remove from locked tabs
+      setLockedTabs((prev) => {
+        const next = new Set(prev);
+        next.delete(fileName);
+        return next;
+      });
 
       if (fileName === activeFile) {
         const currentIndex = openTabs.indexOf(fileName);
@@ -138,18 +164,52 @@ export function EditorView({
     [openTabs, activeFile, updateAttributes]
   );
 
-  // Handle file click in explorer
+  // Handle file click in explorer - preview behavior
   const handleFileClick = useCallback(
     (fileName: string) => {
-      if (!openTabs.includes(fileName)) {
-        const updatedTabs = [...openTabs, fileName];
-        setOpenTabs(updatedTabs);
-        updateAttributes({ openTabs: JSON.stringify(updatedTabs) });
+      // If file is already open, just switch to it
+      if (openTabs.includes(fileName)) {
+        setActiveFile(fileName);
+        updateAttributes({ activeFile: fileName });
+        return;
       }
+
+      // Find the current preview tab (unlocked tab that's not active)
+      // If current active tab is unlocked, replace it
+      let updatedTabs = [...openTabs];
+
+      if (!lockedTabs.has(activeFile) && openTabs.includes(activeFile)) {
+        // Replace the unlocked active tab with the new file
+        const idx = updatedTabs.indexOf(activeFile);
+        updatedTabs[idx] = fileName;
+        // Remove old file from locked tabs (in case it was there)
+        setLockedTabs((prev) => {
+          const next = new Set(prev);
+          next.delete(activeFile);
+          return next;
+        });
+      } else {
+        // Add new tab
+        updatedTabs = [...openTabs, fileName];
+      }
+
+      setOpenTabs(updatedTabs);
       setActiveFile(fileName);
-      updateAttributes({ activeFile: fileName });
+      updateAttributes({
+        activeFile: fileName,
+        openTabs: JSON.stringify(updatedTabs),
+      });
     },
-    [openTabs, updateAttributes]
+    [openTabs, activeFile, lockedTabs, updateAttributes]
+  );
+
+  // Handle file double click in explorer - open and lock
+  const handleFileDoubleClick = useCallback(
+    (fileName: string) => {
+      handleFileClick(fileName);
+      setLockedTabs((prev) => new Set([...prev, fileName]));
+    },
+    [handleFileClick]
   );
 
   // Handle add file
@@ -199,6 +259,52 @@ export function EditorView({
       }
 
       setFiles(updatedFiles);
+      setActiveFile(newActive);
+      updateAttributes({
+        files: JSON.stringify(updatedFiles),
+        activeFile: newActive,
+        openTabs: JSON.stringify(updatedTabs),
+      });
+    },
+    [files, openTabs, activeFile, updateAttributes]
+  );
+
+  // Handle rename file
+  const handleRenameFile = useCallback(
+    (oldName: string, newName: string) => {
+      if (!files[oldName] || files[newName]) return; // Can't rename if doesn't exist or new name exists
+
+      const fileContent = files[oldName];
+      const updatedFiles: ProjectFiles = {};
+
+      // Rebuild files object with new name in same position
+      for (const key of Object.keys(files)) {
+        const file = files[key];
+        if (!file) continue;
+        if (key === oldName) {
+          updatedFiles[newName] = fileContent;
+        } else {
+          updatedFiles[key] = file;
+        }
+      }
+
+      // Update tabs
+      const updatedTabs = openTabs.map((tab) => (tab === oldName ? newName : tab));
+
+      // Update locked tabs
+      setLockedTabs((prev) => {
+        const next = new Set<string>();
+        for (const tab of prev) {
+          next.add(tab === oldName ? newName : tab);
+        }
+        return next;
+      });
+
+      // Update active file if needed
+      const newActive = activeFile === oldName ? newName : activeFile;
+
+      setFiles(updatedFiles);
+      setOpenTabs(updatedTabs);
       setActiveFile(newActive);
       updateAttributes({
         files: JSON.stringify(updatedFiles),
@@ -265,19 +371,8 @@ export function EditorView({
     return (
       <NodeViewWrapper className="novel-multi-file-editor-wrapper">
         <div
-          className="novel-mfe-container"
+          className="novel-mfe flex flex-col rounded-lg shadow-md w-full min-h-[500px] overflow-hidden"
           onKeyDown={handleKeyDown}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            borderRadius: "0.5rem",
-            boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-            width: "100%",
-            minHeight: "500px",
-            overflow: "hidden",
-            backgroundColor: "var(--novel-mfe-bg-primary, var(--background, #1a1a1a))",
-            border: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-          }}
         >
           {/* Toolbar */}
           <Toolbar
@@ -293,7 +388,7 @@ export function EditorView({
             showRunButton={options.showRunButton}
           />
 
-          <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+          <div className="novel-mfe-content flex flex-1 overflow-hidden">
             {/* File Explorer */}
             {showFileExplorer && (
               <FileExplorer
@@ -301,58 +396,54 @@ export function EditorView({
                 activeFile={activeFile}
                 openTabs={openTabs}
                 onFileClick={handleFileClick}
+                onFileDoubleClick={handleFileDoubleClick}
                 onAddFile={handleAddFile}
+                onRenameFile={handleRenameFile}
                 onDeleteFile={handleDeleteFile}
                 editable={editor.isEditable}
               />
             )}
 
-            {/* Editor Area */}
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                minWidth: 0,
-                overflow: "hidden",
-              }}
-            >
-              {/* Tabs */}
-              {options.showTabs && (
-                <FileTabs
-                  openTabs={openTabs}
-                  activeFile={activeFile}
-                  onTabClick={handleTabClick}
-                  onTabClose={handleTabClose}
-                />
-              )}
+            {/* Editor + Preview Area */}
+            <div className="novel-mfe-editor-preview flex flex-1 min-w-0 overflow-hidden">
+              {/* Editor Section */}
+              <div className="novel-mfe-editor-section flex flex-col flex-1 min-w-0 overflow-hidden">
+                {/* Tabs */}
+                {options.showTabs && (
+                  <FileTabs
+                    openTabs={openTabs}
+                    activeFile={activeFile}
+                    lockedTabs={lockedTabs}
+                    onTabClick={handleTabClick}
+                    onTabDoubleClick={handleTabDoubleClick}
+                    onTabClose={handleTabClose}
+                  />
+                )}
 
-              {/* Code Editor */}
-              <div
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  height: showOutput ? "60%" : "100%",
-                }}
-              >
-                <EditorComponent
-                  value={files[activeFile]?.content || ""}
-                  language={files[activeFile]?.language || "plaintext"}
-                  onChange={handleContentChange}
-                  editable={editor.isEditable}
-                  isDarkMode={isDarkMode}
-                />
+                {/* Code Editor */}
+                <div
+                  className="novel-mfe-editor flex-1 min-h-0 overflow-hidden"
+                  style={{ height: showOutput ? "60%" : "100%" }}
+                >
+                  <EditorComponent
+                    value={files[activeFile]?.content || ""}
+                    language={files[activeFile]?.language || "plaintext"}
+                    onChange={handleContentChange}
+                    editable={editor.isEditable}
+                    isDarkMode={isDarkMode}
+                  />
+                </div>
+
+                {/* Preview/Output */}
+                {showOutput && (
+                  <Preview
+                    state={executionState}
+                    onStop={stop}
+                    onCollapse={() => setOutputCollapsed((v) => !v)}
+                    isCollapsed={outputCollapsed}
+                  />
+                )}
               </div>
-
-              {/* Preview/Output */}
-              {showOutput && (
-                <Preview
-                  state={executionState}
-                  onStop={stop}
-                  onCollapse={() => setOutputCollapsed((v) => !v)}
-                  isCollapsed={outputCollapsed}
-                />
-              )}
             </div>
           </div>
         </div>
@@ -370,54 +461,19 @@ export function EditorView({
   return (
     <NodeViewWrapper className="novel-multi-file-editor-wrapper">
       <div
-        className="novel-mfe-collapsed"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "0.5rem",
-          padding: "0.5rem 0.75rem",
-          fontSize: "0.875rem",
-          fontFamily: "monospace",
-          borderRadius: "0.5rem",
-          cursor: "pointer",
-          backgroundColor: "var(--novel-mfe-bg-muted, var(--muted, #252525))",
-          border: "1px solid var(--novel-mfe-border-default, var(--border, #333))",
-          boxShadow: selected
-            ? "0 0 0 2px var(--novel-mfe-text-accent, var(--primary, #6366f1))"
-            : "none",
-          transition: "box-shadow 0.2s",
-        }}
+        className="novel-mfe-collapsed flex items-center gap-2 px-3 py-2 text-sm rounded-lg cursor-pointer"
+        data-selected={selected}
         onClick={() => setIsEditing(true)}
         onKeyDown={(e) => e.key === "Enter" && setIsEditing(true)}
         role="button"
         tabIndex={0}
         title="Click to edit multi-file project"
       >
-        <span
-          style={{
-            fontSize: "0.75rem",
-            color: "var(--novel-mfe-text-accent, var(--primary, #6366f1))",
-          }}
-        >
-          📁
-        </span>
-        <span
-          style={{
-            fontSize: "0.75rem",
-            color: "var(--novel-mfe-text-muted, var(--muted-foreground, #666))",
-          }}
-        >
+        <span className="novel-mfe-collapsed-icon text-xs">📁</span>
+        <span className="novel-mfe-collapsed-count text-xs">
           {fileCount} file{fileCount !== 1 ? "s" : ""}
         </span>
-        <span
-          style={{
-            maxWidth: "200px",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            color: "var(--novel-mfe-text-primary, var(--foreground, #fff))",
-          }}
-        >
+        <span className="novel-mfe-collapsed-preview max-w-[200px] truncate">
           {activeFileName}: {preview}...
         </span>
       </div>

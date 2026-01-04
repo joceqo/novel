@@ -11,6 +11,9 @@ function FileTabsWrapper({
 }) {
   const [openTabs, setOpenTabs] = useState(initialTabs);
   const [activeFile, setActiveFile] = useState(initialActive);
+  const [lockedTabs, setLockedTabs] = useState<Set<string>>(
+    () => new Set(initialTabs) // All tabs start locked
+  );
 
   const handleTabClose = (fileName: string) => {
     setOpenTabs((prev) => {
@@ -20,6 +23,15 @@ function FileTabsWrapper({
       }
       return newTabs;
     });
+    setLockedTabs((prev) => {
+      const next = new Set(prev);
+      next.delete(fileName);
+      return next;
+    });
+  };
+
+  const handleTabDoubleClick = (fileName: string) => {
+    setLockedTabs((prev) => new Set([...prev, fileName]));
   };
 
   return (
@@ -27,11 +39,17 @@ function FileTabsWrapper({
       <FileTabs
         openTabs={openTabs}
         activeFile={activeFile}
+        lockedTabs={lockedTabs}
         onTabClick={setActiveFile}
+        onTabDoubleClick={handleTabDoubleClick}
         onTabClose={handleTabClose}
       />
       <div style={{ marginTop: "1rem", color: "#888", fontSize: "0.875rem" }}>
-        Active: {activeFile}
+        <div>Active: {activeFile}</div>
+        <div>Locked: {[...lockedTabs].join(", ")}</div>
+        <div style={{ marginTop: "0.5rem", color: "#666", fontSize: "0.75rem" }}>
+          Tip: Unlocked (preview) tabs show in italic. Double-click to lock.
+        </div>
       </div>
     </div>
   );

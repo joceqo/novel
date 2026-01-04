@@ -1,0 +1,109 @@
+/* Tailwind CSS */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Storybook global styles and CSS variables */
+
+/* Import system fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Base theme variables */
+  --background: #1a1a1a;
+  --foreground: #fafafa;
+  --card: #1a1a1a;
+  --card-foreground: #fafafa;
+  --popover: #1a1a1a;
+  --popover-foreground: #fafafa;
+  --primary: #6366f1;
+  --primary-foreground: #fafafa;
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #6366f1;
+  --radius: 0.5rem;
+
+  /* Multi-file editor specific variables */
+  --novel-mfe-bg-primary: #1a1a1a;
+  --novel-mfe-bg-muted: #252525;
+  --novel-mfe-bg-accent: #2a2d5a;
+  --novel-mfe-bg-success: #22c55e;
+  --novel-mfe-bg-error: #ef4444;
+  --novel-mfe-border-default: #333;
+  --novel-mfe-border-error: #fecaca;
+  --novel-mfe-text-primary: #fff;
+  --novel-mfe-text-secondary: #888;
+  --novel-mfe-text-muted: #666;
+  --novel-mfe-text-accent: #6366f1;
+  --novel-mfe-text-success: #22c55e;
+  --novel-mfe-text-error: #ef4444;
+  --novel-mfe-selection: #264f78;
+  --novel-mfe-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Base styles */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#storybook-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ensure novel-mfe fills container */
+#storybook-root > .novel-mfe {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Light theme overrides */
+[data-theme="light"],
+.sb-show-main.sb-main-padded[data-backgrounds="light"] {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #6366f1;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #0a0a0a;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+
+  --novel-mfe-bg-primary: #ffffff;
+  --novel-mfe-bg-muted: #f4f4f5;
+  --novel-mfe-bg-accent: #e0e7ff;
+  --novel-mfe-border-default: #e4e4e7;
+  --novel-mfe-text-primary: #0a0a0a;
+  --novel-mfe-text-secondary: #71717a;
+  --novel-mfe-text-muted: #a1a1aa;
+}

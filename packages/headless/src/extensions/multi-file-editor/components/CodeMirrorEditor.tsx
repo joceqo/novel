@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EditorComponentProps } from "../types";
 
 /**
@@ -60,9 +60,13 @@ export function CodeMirrorEditor({
             fontSize: "13px",
             height: "100%",
           },
+          "&.cm-editor": {
+            height: "100%",
+          },
           ".cm-scroller": {
             fontFamily: "var(--novel-mfe-font-mono, ui-monospace, monospace)",
             overflow: "auto",
+            height: "100%",
           },
           ".cm-content": {
             caretColor: "var(--novel-mfe-text-accent, var(--primary, #fff))",
@@ -145,11 +149,7 @@ export function CodeMirrorEditor({
   return (
     <div
       ref={containerRef}
-      className="novel-mfe-codemirror"
-      style={{
-        height: "100%",
-        overflow: "hidden",
-      }}
+      className="novel-mfe-editor h-full overflow-hidden"
     />
   );
 }

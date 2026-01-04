@@ -22,6 +22,12 @@ function FileExplorerWrapper({
     }
   };
 
+  const handleFileDoubleClick = (fileName: string) => {
+    // Double-click locks the file (in real impl, this would add to lockedTabs)
+    handleFileClick(fileName);
+    console.log("Double-clicked (locked):", fileName);
+  };
+
   const handleAddFile = (fileName: string, content: string, language: string) => {
     setFiles((prev) => ({
       ...prev,
@@ -49,6 +55,7 @@ function FileExplorerWrapper({
         activeFile={activeFile}
         openTabs={openTabs}
         onFileClick={handleFileClick}
+        onFileDoubleClick={handleFileDoubleClick}
         onAddFile={handleAddFile}
         onDeleteFile={handleDeleteFile}
         editable={editable}

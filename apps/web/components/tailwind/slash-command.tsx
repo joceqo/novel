@@ -2,6 +2,7 @@ import {
   CheckSquare,
   Code,
   Code2,
+  GitBranch,
   Heading1,
   Heading2,
   Heading3,
@@ -104,6 +105,20 @@ export const suggestionItems = createSuggestionItems([
     searchTerms: ["codeblock"],
     icon: <Code size={18} />,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).toggleCodeBlock().run(),
+  },
+  {
+    title: "Mermaid Diagram",
+    description: "Visualize flows, sequences, and charts.",
+    searchTerms: ["diagram", "flow", "graph", "chart", "mermaid"],
+    icon: <GitBranch size={18} />,
+    command: ({ editor, range }) => {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .setMermaid("graph TD\n  A[Start] --> B{Choice}\n  B -->|Yes| C[Result 1]\n  B -->|No| D[Result 2]")
+        .run();
+    },
   },
   {
     title: "Code Editor",
