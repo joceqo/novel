@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState, useCallback } from "react";
 import Editor from "@monaco-editor/react";
+import { Panel, Group, Separator } from "react-resizable-panels";
 import type {
   ProjectFiles,
   TemplateType,
@@ -86,6 +87,7 @@ function MultiFileEditorWithMonaco({
   });
   const [lockedTabs, setLockedTabs] = useState<Set<string>>(() => new Set(openTabs));
   const [showFileExplorer, setShowFileExplorer] = useState(true);
+  const [fileExplorerCollapsed, setFileExplorerCollapsed] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [executionState, setExecutionState] = useState<ExecutionState>({
     status: "idle",
@@ -150,6 +152,32 @@ function MultiFileEditorWithMonaco({
     }
   }, [activeFile, files]);
 
+  const handleRenameFile = useCallback((oldName: string, newName: string) => {
+    setFiles((prev) => {
+      if (!prev[oldName] || prev[newName]) return prev;
+      const updatedFiles: ProjectFiles = {};
+      for (const key of Object.keys(prev)) {
+        if (key === oldName) {
+          updatedFiles[newName] = prev[oldName];
+        } else {
+          updatedFiles[key] = prev[key];
+        }
+      }
+      return updatedFiles;
+    });
+    setOpenTabs((prev) => prev.map((t) => (t === oldName ? newName : t)));
+    setLockedTabs((prev) => {
+      const next = new Set<string>();
+      for (const tab of prev) {
+        next.add(tab === oldName ? newName : tab);
+      }
+      return next;
+    });
+    if (activeFile === oldName) {
+      setActiveFile(newName);
+    }
+  }, [activeFile]);
+
   const handleContentChange = useCallback((content: string) => {
     setFiles((prev) => ({
       ...prev,
@@ -169,13 +197,11 @@ function MultiFileEditorWithMonaco({
 
   return (
     <div
+      className="novel-mfe"
       style={{
         display: "flex",
         flexDirection: "column",
         height: "100%",
-        backgroundColor: "#1e1e1e",
-        color: "#fff",
-        fontFamily: "system-ui, -apple-system, sans-serif",
       }}
     >
       <Toolbar
@@ -191,21 +217,106 @@ function MultiFileEditorWithMonaco({
         showRunButton={true}
       />
 
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
+      <Group orientation="horizontal" style={{ flex: 1, overflow: "hidden" }}>
         {showFileExplorer && (
-          <FileExplorer
-            files={files}
-            activeFile={activeFile}
-            openTabs={openTabs}
-            onFileClick={handleFileClick}
-            onFileDoubleClick={handleFileDoubleClick}
-            onAddFile={handleAddFile}
-            onDeleteFile={handleDeleteFile}
-            editable={true}
-          />
+          <>
+            <div style={{ minWidth: fileExplorerCollapsed ? undefined : "min-content", height: "100%", backgroundColor: "var(--mfe-bg-secondary)" }}>
+              <Panel
+                key={fileExplorerCollapsed ? "collapsed" : "expanded"}
+                defaultSize={fileExplorerCollapsed ? 3 : 20}
+                minSize={fileExplorerCollapsed ? 3 : 10}
+                maxSize={40}
+                style={{ overflow: "hidden" }}
+              >
+                {fileExplorerCollapsed ? (
+                  <div style={{
+                    height: "100%",
+                    backgroundColor: "var(--mfe-bg-secondary)",
+                    borderRight: "1px solid var(--mfe-border)",
+                    display: "flex",
+                    alignItems: "flex-start",
+                    padding: "8px 0",
+                  }}>
+                    <button
+                      onClick={() => setFileExplorerCollapsed(false)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "var(--mfe-text-secondary)",
+                        cursor: "pointer",
+                        padding: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: "100%",
+                      }}
+                      title="Show File Explorer"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z" />
+                        <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+                    <div style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "8px",
+                      backgroundColor: "var(--mfe-bg-secondary)",
+                      borderBottom: "1px solid var(--mfe-border)",
+                    }}>
+                      <span style={{ fontSize: "11px", fontWeight: 500, color: "var(--mfe-text-secondary)", textTransform: "uppercase" }}>
+                        Explorer
+                      </span>
+                      <button
+                        onClick={() => setFileExplorerCollapsed(true)}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "var(--mfe-text-secondary)",
+                          cursor: "pointer",
+                          padding: "4px",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                        title="Collapse File Explorer"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <FileExplorer
+                      files={files}
+                      activeFile={activeFile}
+                      openTabs={openTabs}
+                      onFileClick={handleFileClick}
+                      onFileDoubleClick={handleFileDoubleClick}
+                      onAddFile={handleAddFile}
+                      onRenameFile={handleRenameFile}
+                      onDeleteFile={handleDeleteFile}
+                      editable={true}
+                    />
+                  </div>
+                )}
+              </Panel>
+            </div>
+            <Separator style={{
+              width: "1px",
+              backgroundColor: "var(--mfe-bg-secondary)",
+              cursor: "col-resize",
+            }} />
+          </>
         )}
 
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <Panel
+          defaultSize={showFileExplorer ? 50 : 70}
+          minSize={30}
+          style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
+        >
           <FileTabs
             openTabs={openTabs}
             activeFile={activeFile}
@@ -226,17 +337,27 @@ function MultiFileEditorWithMonaco({
               />
             )}
           </div>
-        </div>
+        </Panel>
 
-        <div style={{ width: "40%", borderLeft: "1px solid #333" }}>
+        <Separator style={{
+          width: "1px",
+          backgroundColor: "var(--mfe-bg-secondary)",
+          cursor: "col-resize",
+        }} />
+
+        <Panel
+          defaultSize={30}
+          minSize={15}
+          style={{ overflow: "hidden" }}
+        >
           <Preview
             state={executionState}
             onStop={handleStop}
             onCollapse={() => setIsCollapsed((v) => !v)}
             isCollapsed={isCollapsed}
           />
-        </div>
-      </div>
+        </Panel>
+      </Group>
     </div>
   );
 }
@@ -274,5 +395,11 @@ export const VanillaJS: Story = {
 export const TypeScript: Story = {
   args: {
     initialTemplate: "typescript",
+  },
+};
+
+export const EmptyTemplate: Story = {
+  args: {
+    initialTemplate: "empty",
   },
 };

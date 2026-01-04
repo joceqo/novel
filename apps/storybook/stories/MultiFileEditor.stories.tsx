@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState, useCallback } from "react";
+import { Panel, Group, Separator } from "react-resizable-panels";
 import type {
   ProjectFiles,
   TemplateType,
@@ -38,6 +39,7 @@ function StandaloneEditor({
     return fileKeys.slice(0, 3);
   });
   const [showFileExplorer, setShowFileExplorer] = useState(initialShowFileExplorer);
+  const [fileExplorerCollapsed, setFileExplorerCollapsed] = useState(false);
   const [lockedTabs, setLockedTabs] = useState<Set<string>>(() => new Set());
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [executionState, setExecutionState] = useState<ExecutionState>({
@@ -219,57 +221,135 @@ function StandaloneEditor({
         />
       )}
 
-      <div className="novel-mfe-content flex flex-1 overflow-hidden min-h-0">
+      <Group orientation="horizontal" className="novel-mfe-content flex-1 overflow-hidden min-h-0">
         {showFileExplorer && (
-          <FileExplorer
-            files={files}
-            activeFile={activeFile}
-            openTabs={openTabs}
-            onFileClick={handleFileClick}
-            onFileDoubleClick={handleFileDoubleClick}
-            onAddFile={handleAddFile}
-            onRenameFile={handleRenameFile}
-            onDeleteFile={handleDeleteFile}
-            editable={true}
-          />
+          <>
+            <div style={{ minWidth: fileExplorerCollapsed ? undefined : "min-content", height: "100%", backgroundColor: "var(--mfe-bg-secondary)" }}>
+              <Panel
+                key={fileExplorerCollapsed ? "collapsed" : "expanded"}
+                defaultSize={fileExplorerCollapsed ? 3 : 20}
+                minSize={fileExplorerCollapsed ? 3 : 10}
+                maxSize={40}
+                className="overflow-hidden"
+              >
+                {fileExplorerCollapsed ? (
+                  <div className="h-full flex items-start p-0" style={{
+                    backgroundColor: "var(--mfe-bg-secondary)",
+                    borderRight: "1px solid var(--mfe-border)",
+
+                  }}>
+                    <button
+                      onClick={() => setFileExplorerCollapsed(false)}
+                      className="w-full flex items-center justify-center p-2 hover:bg-[var(--mfe-bg-hover)]"
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "var(--mfe-text-secondary)",
+                        cursor: "pointer",
+                      }}
+                      title="Show File Explorer"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z" />
+                        <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col h-full">
+                    <div className="flex items-center justify-between px-2 py-2" style={{
+                      backgroundColor: "var(--mfe-bg-secondary)",
+                      borderBottom: "1px solid var(--mfe-border)",
+                    }}>
+                      <span style={{ fontSize: "11px", fontWeight: 500, color: "var(--mfe-text-secondary)", textTransform: "uppercase" }}>
+                        Explorer
+                      </span>
+                      <button
+                        onClick={() => setFileExplorerCollapsed(true)}
+                        className="p-1 flex items-center hover:bg-[var(--mfe-bg-hover)]"
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "var(--mfe-text-secondary)",
+                          cursor: "pointer",
+                        }}
+                        title="Collapse File Explorer"
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <FileExplorer
+                      files={files}
+                      activeFile={activeFile}
+                      openTabs={openTabs}
+                      onFileClick={handleFileClick}
+                      onFileDoubleClick={handleFileDoubleClick}
+                      onAddFile={handleAddFile}
+                      onRenameFile={handleRenameFile}
+                      onDeleteFile={handleDeleteFile}
+                      editable={true}
+                    />
+                  </div>
+                )}
+              </Panel>
+            </div>
+            <Separator
+              className="w-[1px] cursor-col-resize"
+              style={{ backgroundColor: "var(--mfe-bg-secondary)" }}
+            />
+          </>
         )}
 
-        <div className="novel-mfe-editor-preview flex flex-1 min-w-0 min-h-0 overflow-hidden">
-          <div className="novel-mfe-editor-section flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
-            <FileTabs
-              openTabs={openTabs}
-              activeFile={activeFile}
-              lockedTabs={lockedTabs}
-              onTabClick={setActiveFile}
-              onTabDoubleClick={handleTabDoubleClick}
-              onTabClose={handleTabClose}
-            />
+        <Panel
+          defaultSize={showFileExplorer ? (showPreview ? 50 : 80) : (showPreview ? 70 : 100)}
+          minSize={30}
+          className="novel-mfe-editor-section flex flex-col min-w-0 min-h-0 overflow-hidden"
+        >
+          <FileTabs
+            openTabs={openTabs}
+            activeFile={activeFile}
+            lockedTabs={lockedTabs}
+            onTabClick={setActiveFile}
+            onTabDoubleClick={handleTabDoubleClick}
+            onTabClose={handleTabClose}
+          />
 
-            <div className="novel-mfe-editor flex-1 min-h-0 overflow-hidden">
-              {currentFile && (
-                <CodeMirrorEditor
-                  value={currentFile.content}
-                  language={currentFile.language}
-                  onChange={handleContentChange}
-                  editable={true}
-                  isDarkMode={true}
-                />
-              )}
-            </div>
+          <div className="novel-mfe-editor flex-1 min-h-0 overflow-hidden">
+            {currentFile && (
+              <CodeMirrorEditor
+                value={currentFile.content}
+                language={currentFile.language}
+                onChange={handleContentChange}
+                editable={true}
+                isDarkMode={true}
+              />
+            )}
           </div>
+        </Panel>
 
-          {showPreview && (
-            <div className="novel-mfe-preview-panel flex flex-col w-[40%] min-w-[300px]">
+        {showPreview && (
+          <>
+            <Separator
+              className="w-[1px] cursor-col-resize"
+              style={{ backgroundColor: "var(--mfe-bg-secondary)" }}
+            />
+            <Panel
+              defaultSize={30}
+              minSize={15}
+              className="novel-mfe-preview-panel flex flex-col overflow-hidden"
+            >
               <Preview
                 state={executionState}
                 onStop={handleStop}
                 onCollapse={() => setIsCollapsed((v) => !v)}
                 isCollapsed={isCollapsed}
               />
-            </div>
-          )}
-        </div>
-      </div>
+            </Panel>
+          </>
+        )}
+      </Group>
     </div>
   );
 }
@@ -348,5 +428,38 @@ export const FullEditor: Story = {
     showPreview: true,
     showRunButton: true,
     showTemplateSelector: true,
+  },
+};
+
+export const PreviewOnly: Story = {
+  args: {
+    initialTemplate: "react",
+    showToolbar: false,
+    showFileExplorer: false,
+    showPreview: true,
+    showRunButton: false,
+    showTemplateSelector: false,
+  },
+};
+
+export const WithFileExplorer: Story = {
+  args: {
+    initialTemplate: "react",
+    showToolbar: true,
+    showFileExplorer: true,
+    showPreview: true,
+    showRunButton: true,
+    showTemplateSelector: false,
+  },
+};
+
+export const MinimalToolbar: Story = {
+  args: {
+    initialTemplate: "vanilla",
+    showToolbar: true,
+    showFileExplorer: true,
+    showPreview: true,
+    showRunButton: false,
+    showTemplateSelector: false,
   },
 };
