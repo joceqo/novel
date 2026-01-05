@@ -309,61 +309,241 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     e.stopPropagation();
     setShowTooltip(false);
     
+    // Reset saved selection at the start
+    savedSelectionRef.current = null;
+    
     if (editor) {
       // Use the nodeElement from NodeHandle context if available
       const targetNode = nodeHandleContext?.nodeElement;
       
+      console.log("[DragButton] handleClick - targetNode:", {
+        tagName: targetNode?.tagName,
+        className: targetNode?.className,
+        hasDataType: targetNode?.hasAttribute('data-type'),
+        dataType: targetNode?.getAttribute('data-type'),
+        hasNodeViewWrapper: targetNode?.hasAttribute('data-node-view-wrapper'),
+        closestDataType: targetNode?.closest('[data-type]')?.getAttribute('data-type'),
+        closestNodeViewWrapper: !!targetNode?.closest('[data-node-view-wrapper]'),
+        hasReactRenderer: targetNode?.classList?.contains('react-renderer'),
+      });
+      
       if (targetNode) {
-        const rect = targetNode.getBoundingClientRect();
-        // Get position at the node's location
-        const pos = editor.view.posAtCoords({ left: rect.left + 10, top: rect.top + rect.height / 2 });
+        // Check if this is a custom/atom node:
+        // 1. Has data-type attribute (or ancestor has it)
+        // 2. Is/inside a NodeViewWrapper
+        // 3. Has react-renderer class (TipTap React node views)
+        // 4. Has node-{name} class pattern
+        const dataType = targetNode.getAttribute('data-type') || targetNode.closest('[data-type]')?.getAttribute('data-type');
+        const nodeViewWrapper = (targetNode.hasAttribute('data-node-view-wrapper') ? targetNode : targetNode.closest('[data-node-view-wrapper]')) as HTMLElement | null;
+        const isReactRenderer = targetNode.classList?.contains('react-renderer') || !!targetNode.closest('.react-renderer');
         
-        if (pos) {
-          // Resolve the position to get the node
-          const $pos = editor.state.doc.resolve(pos.pos);
+        // Extract node type from class like "node-multiFileEditor"
+        let nodeTypeFromClass: string | null = null;
+        const classMatch = targetNode.className?.match?.(/node-(\w+)/);
+        if (classMatch) {
+          nodeTypeFromClass = classMatch[1];
+        }
+        
+        const isCustomNode = dataType || nodeViewWrapper || isReactRenderer || nodeTypeFromClass;
+        
+        console.log("[DragButton] Custom node check:", { 
+          dataType, 
+          hasNodeViewWrapper: !!nodeViewWrapper, 
+          isReactRenderer,
+          nodeTypeFromClass,
+          isCustomNode: !!isCustomNode 
+        });
+        
+        if (isCustomNode) {
+          // For custom/atom nodes, we need to find the node in the document
+          const nodeElement = nodeViewWrapper || targetNode.closest('.react-renderer') || targetNode.closest('[data-type]') || targetNode;
+          let found = false;
           
-          // Determine the correct depth based on node type
-          // For list items (li), we need to find the listItem node depth (typically 2)
-          // For other block nodes, use depth 1
-          let depth = 1;
-          const tagName = targetNode.tagName.toUpperCase();
+          console.log("[DragButton] Using nodeElement for custom node:", {
+            tagName: nodeElement.tagName,
+            className: nodeElement.className,
+          });
           
-          if (tagName === 'LI') {
-            // Find the listItem depth - search from current depth upward
-            for (let d = $pos.depth; d >= 1; d--) {
-              const node = $pos.node(d);
-              if (node.type.name === 'listItem' || node.type.name === 'taskItem') {
-                depth = d;
-                break;
+          try {
+            // Method 1: Use posAtDOM and check for atom node at that position
+            const domPos = editor.view.posAtDOM(nodeElement, 0);
+            console.log("[DragButton] Method 1 - posAtDOM result:", domPos);
+            
+            // Check if there's an atom node directly at this position
+            const nodeAtPos = editor.state.doc.nodeAt(domPos);
+            console.log("[DragButton] Method 1 - nodeAt result:", { 
+              nodeType: nodeAtPos?.type.name, 
+              isAtom: nodeAtPos?.type.spec.atom,
+              nodeSize: nodeAtPos?.nodeSize 
+            });
+            
+            if (nodeAtPos && nodeAtPos.type.spec.atom) {
+              const from = domPos;
+              const to = domPos + nodeAtPos.nodeSize;
+              console.log("[DragButton] Found atom node at domPos", { 
+                dataType, from, to, nodeType: nodeAtPos.type.name, nodeSize: nodeAtPos.nodeSize 
+              });
+              savedSelectionRef.current = { from, to };
+              found = true;
+            }
+            
+            // Method 2: If not found, try resolving and finding at depth 1
+            if (!found) {
+              const $pos = editor.state.doc.resolve(domPos);
+              console.log("[DragButton] Method 2 - resolved pos depth:", $pos.depth);
+              if ($pos.depth >= 1) {
+                const from = $pos.before(1);
+                const nodeAtDepth1 = $pos.node(1);
+                if (nodeAtDepth1) {
+                  const to = from + nodeAtDepth1.nodeSize;
+                  console.log("[DragButton] Found node at depth 1", { 
+                    dataType, from, to, nodeType: nodeAtDepth1.type.name, nodeSize: nodeAtDepth1.nodeSize 
+                  });
+                  savedSelectionRef.current = { from, to };
+                  found = true;
+                }
               }
             }
-          }
-          
-          // Ensure depth is valid
-          depth = Math.max(1, Math.min(depth, $pos.depth));
-          
-          if ($pos.depth >= 1) {
-            // Use before/after to get the node boundaries (not start/end which gives content positions)
-            const from = $pos.before(depth);
-            const to = $pos.after(depth);
-            const nodeType = $pos.node(depth)?.type.name;
             
-            console.log("[DragButton] Found block node from nodeElement", { 
-              pos: pos.pos, from, to, depth, nodeSize: to - from, tagName, nodeType 
-            });
-            savedSelectionRef.current = { from, to };
-          } else {
-            // Edge case: position is at document level, use full document content
-            const from = 0;
-            const to = editor.state.doc.content.size;
-            console.log("[DragButton] At document level, using full range", { from, to });
-            savedSelectionRef.current = { from, to };
+            // Method 3: Scan document for matching node type (using nodeTypeFromClass)
+            if (!found && nodeTypeFromClass) {
+              console.log("[DragButton] Method 3 - scanning for node type:", nodeTypeFromClass);
+              editor.state.doc.descendants((node, nodePos) => {
+                if (found) return false;
+                // Match node type name (case insensitive comparison)
+                if (node.type.name.toLowerCase() === nodeTypeFromClass.toLowerCase()) {
+                  // Verify this is the right node by checking DOM
+                  const nodeDOM = editor.view.nodeDOM(nodePos);
+                  if (nodeDOM === nodeElement || nodeElement.contains(nodeDOM as Node) || (nodeDOM as Element)?.contains(nodeElement)) {
+                    const from = nodePos;
+                    const to = nodePos + node.nodeSize;
+                    console.log("[DragButton] Found node by scanning document", { 
+                      nodeTypeFromClass, from, to, nodeType: node.type.name, nodeSize: node.nodeSize 
+                    });
+                    savedSelectionRef.current = { from, to };
+                    found = true;
+                    return false;
+                  }
+                }
+                return true;
+              });
+            }
+            
+            // Method 3: Scan document for matching node type
+            if (!found && dataType) {
+              editor.state.doc.descendants((node, nodePos) => {
+                if (found) return false;
+                if (node.type.name === dataType || 
+                    (node.type.name === 'multiFileEditor' && dataType === 'multi-file-editor')) {
+                  // Verify this is the right node by checking DOM
+                  const nodeDOM = editor.view.nodeDOM(nodePos);
+                  if (nodeDOM === nodeElement || nodeElement.contains(nodeDOM as Node) || (nodeDOM as Element)?.contains(nodeElement)) {
+                    const from = nodePos;
+                    const to = nodePos + node.nodeSize;
+                    console.log("[DragButton] Found node by scanning document", { 
+                      dataType, from, to, nodeType: node.type.name, nodeSize: node.nodeSize 
+                    });
+                    savedSelectionRef.current = { from, to };
+                    found = true;
+                    return false;
+                  }
+                }
+                return true;
+              });
+            }
+            
+            // Method 4: Use bounding rect to find position
+            if (!found) {
+              const rect = nodeElement.getBoundingClientRect();
+              const pos = editor.view.posAtCoords({ left: rect.left + rect.width / 2, top: rect.top + 5 });
+              if (pos) {
+                const nodeAtCoord = editor.state.doc.nodeAt(pos.pos);
+                if (nodeAtCoord && nodeAtCoord.type.spec.atom) {
+                  const from = pos.pos;
+                  const to = pos.pos + nodeAtCoord.nodeSize;
+                  console.log("[DragButton] Found atom node via posAtCoords center", { 
+                    from, to, nodeType: nodeAtCoord.type.name, nodeSize: nodeAtCoord.nodeSize 
+                  });
+                  savedSelectionRef.current = { from, to };
+                  found = true;
+                } else if (pos.inside >= 0) {
+                  // pos.inside gives the position of the deepest node
+                  const $inside = editor.state.doc.resolve(pos.inside);
+                  if ($inside.depth >= 1) {
+                    const from = $inside.before(1);
+                    const nodeAt1 = $inside.node(1);
+                    if (nodeAt1) {
+                      const to = from + nodeAt1.nodeSize;
+                      console.log("[DragButton] Found node via pos.inside", { 
+                        from, to, nodeType: nodeAt1.type.name, nodeSize: nodeAt1.nodeSize 
+                      });
+                      savedSelectionRef.current = { from, to };
+                      found = true;
+                    }
+                  }
+                }
+              }
+            }
+            
+            if (!found) {
+              console.log("[DragButton] Could not find custom node, no selection saved");
+            }
+          } catch (err) {
+            console.log("[DragButton] Error finding custom node", err);
           }
         } else {
-          // Fallback to current selection
-          const { from, to } = editor.state.selection;
-          console.log("[DragButton] posAtCoords failed, using cursor selection", { from, to });
-          savedSelectionRef.current = { from, to };
+          // Standard block node handling
+          const rect = targetNode.getBoundingClientRect();
+          // Get position at the node's location
+          const pos = editor.view.posAtCoords({ left: rect.left + 10, top: rect.top + rect.height / 2 });
+          
+          if (pos) {
+            // Resolve the position to get the node
+            const $pos = editor.state.doc.resolve(pos.pos);
+            
+            // Determine the correct depth based on node type
+            // For list items (li), we need to find the listItem node depth (typically 2)
+            // For other block nodes, use depth 1
+            let depth = 1;
+            const tagName = targetNode.tagName.toUpperCase();
+            
+            if (tagName === 'LI') {
+              // Find the listItem depth - search from current depth upward
+              for (let d = $pos.depth; d >= 1; d--) {
+                const node = $pos.node(d);
+                if (node.type.name === 'listItem' || node.type.name === 'taskItem') {
+                  depth = d;
+                  break;
+                }
+              }
+            }
+            
+            // Ensure depth is valid
+            depth = Math.max(1, Math.min(depth, $pos.depth));
+            
+            if ($pos.depth >= 1) {
+              // Use before/after to get the node boundaries (not start/end which gives content positions)
+              const from = $pos.before(depth);
+              const to = $pos.after(depth);
+              const nodeType = $pos.node(depth)?.type.name;
+              
+              console.log("[DragButton] Found block node from nodeElement", { 
+                pos: pos.pos, from, to, depth, nodeSize: to - from, tagName, nodeType 
+              });
+              savedSelectionRef.current = { from, to };
+            } else {
+              // Edge case: position is at document level, use full document content
+              const from = 0;
+              const to = editor.state.doc.content.size;
+              console.log("[DragButton] At document level, using full range", { from, to });
+              savedSelectionRef.current = { from, to };
+            }
+          } else {
+            // Fallback to current selection
+            const { from, to } = editor.state.selection;
+            console.log("[DragButton] posAtCoords failed, using cursor selection", { from, to });
+            savedSelectionRef.current = { from, to };
+          }
         }
       } else {
         // Fallback: try to find via drag handle (legacy behavior)
@@ -393,6 +573,7 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
       }
     }
     
+    console.log("[DragButton] handleClick COMPLETE - savedSelection:", savedSelectionRef.current);
     setOpen(true);
   }, [editor, isDragging, nodeHandleContext]);
 
@@ -423,8 +604,21 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
       const { from, to } = savedSelectionRef.current;
       console.log("[DragButton] Duplicating range", { from, to });
       
-      // Resolve position INSIDE the node (from is the boundary position, from+1 is inside)
-      // This ensures we get the correct depth for the block node
+      // First check if there's an atom node directly at the from position
+      const nodeAtFrom = editor.state.doc.nodeAt(from);
+      if (nodeAtFrom && (nodeAtFrom.type.spec.atom || nodeAtFrom.isAtom)) {
+        console.log("[DragButton] Duplicating atom node", { 
+          nodeType: nodeAtFrom.type.name, 
+          nodeSize: nodeAtFrom.nodeSize 
+        });
+        // Insert after the atom node
+        editor.commands.insertContentAt(to, nodeAtFrom.toJSON());
+        savedSelectionRef.current = null;
+        setOpen(false);
+        return;
+      }
+      
+      // For non-atom nodes, resolve position INSIDE the node
       const posInside = Math.min(from + 1, to - 1);
       const $pos = editor.state.doc.resolve(posInside);
       
@@ -480,6 +674,50 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     console.log("[DragButton] handleCopy called", { savedSelection: savedSelectionRef.current });
     if (savedSelectionRef.current) {
       const { from, to } = savedSelectionRef.current;
+      
+      // First check if there's an atom node directly at the from position
+      const nodeAtFrom = editor.state.doc.nodeAt(from);
+      if (nodeAtFrom && (nodeAtFrom.type.spec.atom || nodeAtFrom.isAtom)) {
+        // For atom nodes, try to get meaningful text content
+        // For code editors, get the active file content from attributes
+        const attrs = nodeAtFrom.attrs;
+        let text = '';
+        if (attrs.files && typeof attrs.files === 'string') {
+          try {
+            const files = JSON.parse(attrs.files);
+            const activeFile = attrs.activeFile;
+            
+            // If there's an active file, only copy that file's content
+            if (activeFile && files[activeFile]) {
+              text = files[activeFile].content || '';
+              console.log("[DragButton] Copying active file content", { 
+                nodeType: nodeAtFrom.type.name, 
+                activeFile,
+                textLength: text.length 
+              });
+            } else {
+              // Fallback: concatenate all file contents
+              text = Object.entries(files)
+                .map(([filename, fileData]: [string, any]) => `// ${filename}\n${fileData.content || ''}`)
+                .join('\n\n');
+              console.log("[DragButton] Copying all files content", { 
+                nodeType: nodeAtFrom.type.name, 
+                textLength: text.length 
+              });
+            }
+          } catch {
+            text = nodeAtFrom.textContent || '';
+          }
+        } else {
+          text = nodeAtFrom.textContent || '';
+        }
+        console.log("[DragButton] Copying atom node content", { nodeType: nodeAtFrom.type.name, textLength: text.length });
+        navigator.clipboard.writeText(text);
+        savedSelectionRef.current = null;
+        setOpen(false);
+        return;
+      }
+      
       const text = editor.state.doc.textBetween(from, to, "\n");
       console.log("[DragButton] Copying text", { from, to, text });
       navigator.clipboard.writeText(text);
@@ -494,6 +732,17 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     console.log("[DragButton] handleClearFormatting called", { savedSelection: savedSelectionRef.current });
     if (savedSelectionRef.current) {
       const { from, to } = savedSelectionRef.current;
+      
+      // First check if there's an atom node directly at the from position
+      const nodeAtFrom = editor.state.doc.nodeAt(from);
+      if (nodeAtFrom && (nodeAtFrom.type.spec.atom || nodeAtFrom.isAtom)) {
+        // Clear formatting doesn't apply to atom nodes - they have no marks
+        console.log("[DragButton] Cannot clear formatting on atom node", { nodeType: nodeAtFrom.type.name });
+        savedSelectionRef.current = null;
+        setOpen(false);
+        return;
+      }
+      
       console.log("[DragButton] Clearing formatting for range", { from, to });
       // Set selection and clear formatting without scrolling
       editor.chain().setTextSelection({ from, to }).clearNodes().unsetAllMarks().run();

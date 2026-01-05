@@ -74,9 +74,33 @@ function getNodeAtCoords(x: number, y: number): Element | null {
     'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
     '.node-imageBlock',
     '[data-type]',
+    '[data-node-view-wrapper]',
+    '.react-renderer',
   ].join(', ');
   
   const elements = document.elementsFromPoint(x, y);
+  
+  // First, check for NodeViewWrapper or react-renderer (custom/atom nodes) - these should take priority
+  // Check both for elements that ARE wrappers and elements INSIDE wrappers
+  for (const e of elements) {
+    // Check for data-node-view-wrapper
+    if (e.hasAttribute('data-node-view-wrapper')) {
+      return e;
+    }
+    const wrapper = e.closest('[data-node-view-wrapper]');
+    if (wrapper && wrapper.closest('.ProseMirror')) {
+      return wrapper;
+    }
+    
+    // Check for react-renderer (TipTap React node views)
+    if (e.classList?.contains('react-renderer')) {
+      return e;
+    }
+    const reactRenderer = e.closest('.react-renderer');
+    if (reactRenderer && reactRenderer.closest('.ProseMirror')) {
+      return reactRenderer as Element;
+    }
+  }
   
   const element = elements.find((elem) => 
     elem.parentElement?.matches?.('.ProseMirror') ||
