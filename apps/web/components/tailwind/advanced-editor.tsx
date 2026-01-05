@@ -3,6 +3,7 @@ import { defaultEditorContent } from "@/lib/content";
 import {
   EditorCommand,
   EditorCommandEmpty,
+  EditorCommandInput,
   EditorCommandItem,
   EditorCommandList,
   EditorContent,
@@ -20,6 +21,8 @@ import { defaultExtensions } from "./extensions";
 import { ColorSelector } from "./selectors/color-selector";
 import { LinkSelector } from "./selectors/link-selector";
 import { MathSelector } from "./selectors/math-selector";
+import { NodeHandle } from "./selectors/node-handle";
+import { AddButton, DragButton } from "./selectors/node-handle-items";
 import { NodeSelector } from "./selectors/node-selector";
 import { Separator } from "./ui/separator";
 
@@ -120,6 +123,10 @@ const TailwindAdvancedEditor = () => {
                 </EditorCommandItem>
               ))}
             </EditorCommandList>
+            <EditorCommandInput 
+              className="border-t border-muted px-2 pt-2 mt-1 flex items-center gap-2 text-sm text-muted-foreground"
+              placeholder="Filter..."
+            />
           </EditorCommand>
 
           <GenerativeMenuSwitch open={openAI} onOpenChange={setOpenAI}>
@@ -135,6 +142,11 @@ const TailwindAdvancedEditor = () => {
             <Separator orientation="vertical" />
             <ColorSelector open={openColor} onOpenChange={setOpenColor} />
           </GenerativeMenuSwitch>
+
+          <NodeHandle offsetX={8} offsetY={8}>
+            <AddButton />
+            <DragButton />
+          </NodeHandle>
         </EditorContent>
       </EditorRoot>
     </div>

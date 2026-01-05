@@ -1,10 +1,10 @@
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, forwardRef, createContext } from "react";
 import { Command } from "cmdk";
 import { queryAtom, rangeAtom } from "../utils/atoms";
 import { novelStore } from "../utils/store";
 import type tunnel from "tunnel-rat";
-import type { ComponentPropsWithoutRef, FC } from "react";
+import type { ComponentPropsWithoutRef, FC, HTMLAttributes } from "react";
 import type { Range } from "@tiptap/core";
 
 export const EditorCommandTunnelContext = createContext({} as ReturnType<typeof tunnel>);
@@ -86,4 +86,26 @@ export const EditorCommand = forwardRef<HTMLDivElement, ComponentPropsWithoutRef
 );
 export const EditorCommandList = Command.List;
 
+interface EditorCommandInputProps extends HTMLAttributes<HTMLDivElement> {
+  readonly placeholder?: string;
+}
+
+export const EditorCommandInput: FC<EditorCommandInputProps> = ({ placeholder = "Filter...", className, ...props }) => {
+  const query = useAtomValue(queryAtom);
+
+  return (
+    <div className={className} {...props}>
+      <span style={{ 
+        backgroundColor: 'rgba(128, 128, 128, 0.2)', 
+        borderRadius: '4px', 
+        padding: '2px 6px', 
+        fontSize: '12px', 
+        fontFamily: 'monospace' 
+      }}>/</span>
+      <span style={{ fontSize: '12px' }}>{query || placeholder}</span>
+    </div>
+  );
+};
+
+EditorCommandInput.displayName = "EditorCommandInput";
 EditorCommand.displayName = "EditorCommand";

@@ -9,6 +9,7 @@ export {
   EditorCommandList,
   EditorCommandItem,
   EditorCommandEmpty,
+  EditorCommandInput,
   useEditor,
   type EditorInstance,
   type JSONContent,
