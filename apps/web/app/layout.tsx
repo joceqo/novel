@@ -1,6 +1,7 @@
 import "@/styles/globals.css";
 import "@/styles/prosemirror.css";
 import 'katex/dist/katex.min.css';
+import '../../../packages/headless/src/extensions/multi-file-editor/styles/multi-file-editor.css';
 
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
