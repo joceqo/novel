@@ -182,8 +182,8 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
   const dragImageRef = useRef<HTMLElement | null>(null);
   const listTypeRef = useRef<string>('');
   
-  // Get the lock function from NodeHandle context
-  let nodeHandleContext: { setLocked: (locked: boolean) => void } | null = null;
+  // Get the lock function, nodeElement, and hide from NodeHandle context
+  let nodeHandleContext: { setLocked: (locked: boolean) => void; nodeElement: Element | null; hide: () => void } | null = null;
   try {
     nodeHandleContext = useNodeHandle();
   } catch {
@@ -209,10 +209,21 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
   const dismiss = useDismiss(context);
   const { getReferenceProps, getFloatingProps } = useInteractions([hover, dismiss]);
 
-  // Get the node at the current drag handle position
-  const getNodeAtDragHandle = useCallback(() => {
+  // Get the node at the current position - use nodeElement from context
+  const getNodeAtPosition = useCallback(() => {
     if (!editor) return null;
     
+    // Use nodeElement from context if available
+    const targetNode = nodeHandleContext?.nodeElement;
+    if (targetNode) {
+      let draggedNodePos = nodePosAtDOM(targetNode, editor.view);
+      if (draggedNodePos == null || draggedNodePos < 0) return null;
+      
+      draggedNodePos = calcNodePos(draggedNodePos, editor.view);
+      return { node: targetNode, pos: draggedNodePos };
+    }
+    
+    // Fallback: try to find via drag handle
     const dragHandle = document.querySelector(".drag-handle") as HTMLElement | null;
     if (!dragHandle) return null;
     
@@ -227,7 +238,7 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     draggedNodePos = calcNodePos(draggedNodePos, editor.view);
     
     return { node, pos: draggedNodePos };
-  }, [editor]);
+  }, [editor, nodeHandleContext]);
 
   // Handle drag start - set up the drag data and image
   const handleDragStart = useCallback((e: React.DragEvent) => {
@@ -240,7 +251,7 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     const view = editor.view;
     view.focus();
     
-    const nodeInfo = getNodeAtDragHandle();
+    const nodeInfo = getNodeAtPosition();
     if (!nodeInfo) return;
     
     const { node, pos } = nodeInfo;
@@ -277,7 +288,7 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     // Set up ProseMirror dragging state
     (view as any).dragging = { slice, move: !e.ctrlKey };
     view.dom.classList.add('dragging');
-  }, [editor, getNodeAtDragHandle]);
+  }, [editor, getNodeAtPosition]);
 
   // Handle drag end
   const handleDragEnd = useCallback(() => {
@@ -299,27 +310,47 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     setShowTooltip(false);
     
     if (editor) {
-      // Find the node that the drag handle is positioned next to
-      // by looking at the drag handle's position and finding the block at that location
-      const dragHandle = document.querySelector(".drag-handle") as HTMLElement | null;
-      if (dragHandle) {
-        const rect = dragHandle.getBoundingClientRect();
-        // Get position at the drag handle's location (a bit to the right to hit the actual content)
-        const pos = editor.view.posAtCoords({ left: rect.right + 50, top: rect.top + rect.height / 2 });
+      // Use the nodeElement from NodeHandle context if available
+      const targetNode = nodeHandleContext?.nodeElement;
+      
+      if (targetNode) {
+        const rect = targetNode.getBoundingClientRect();
+        // Get position at the node's location
+        const pos = editor.view.posAtCoords({ left: rect.left + 10, top: rect.top + rect.height / 2 });
         
         if (pos) {
           // Resolve the position to get the node
           const $pos = editor.state.doc.resolve(pos.pos);
-          // Get the block node (depth 1 is typically the block level)
-          // Must be at least 1 - can't call before/after on depth 0 (document root)
-          const depth = Math.max(1, Math.min($pos.depth, 1));
+          
+          // Determine the correct depth based on node type
+          // For list items (li), we need to find the listItem node depth (typically 2)
+          // For other block nodes, use depth 1
+          let depth = 1;
+          const tagName = targetNode.tagName.toUpperCase();
+          
+          if (tagName === 'LI') {
+            // Find the listItem depth - search from current depth upward
+            for (let d = $pos.depth; d >= 1; d--) {
+              const node = $pos.node(d);
+              if (node.type.name === 'listItem' || node.type.name === 'taskItem') {
+                depth = d;
+                break;
+              }
+            }
+          }
+          
+          // Ensure depth is valid
+          depth = Math.max(1, Math.min(depth, $pos.depth));
           
           if ($pos.depth >= 1) {
             // Use before/after to get the node boundaries (not start/end which gives content positions)
             const from = $pos.before(depth);
             const to = $pos.after(depth);
+            const nodeType = $pos.node(depth)?.type.name;
             
-            console.log("[DragButton] Found block node", { pos: pos.pos, from, to, depth, nodeSize: to - from });
+            console.log("[DragButton] Found block node from nodeElement", { 
+              pos: pos.pos, from, to, depth, nodeSize: to - from, tagName, nodeType 
+            });
             savedSelectionRef.current = { from, to };
           } else {
             // Edge case: position is at document level, use full document content
@@ -331,34 +362,59 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
         } else {
           // Fallback to current selection
           const { from, to } = editor.state.selection;
-          console.log("[DragButton] Fallback to cursor selection", { from, to });
+          console.log("[DragButton] posAtCoords failed, using cursor selection", { from, to });
           savedSelectionRef.current = { from, to };
         }
       } else {
-        const { from, to } = editor.state.selection;
-        console.log("[DragButton] No drag handle found, using cursor", { from, to });
-        savedSelectionRef.current = { from, to };
+        // Fallback: try to find via drag handle (legacy behavior)
+        const dragHandle = document.querySelector(".drag-handle") as HTMLElement | null;
+        if (dragHandle) {
+          const rect = dragHandle.getBoundingClientRect();
+          const pos = editor.view.posAtCoords({ left: rect.right + 50, top: rect.top + rect.height / 2 });
+          
+          if (pos) {
+            const $pos = editor.state.doc.resolve(pos.pos);
+            const depth = Math.max(1, Math.min($pos.depth, 1));
+            
+            if ($pos.depth >= 1) {
+              const from = $pos.before(depth);
+              const to = $pos.after(depth);
+              console.log("[DragButton] Found block node via drag-handle", { pos: pos.pos, from, to, depth });
+              savedSelectionRef.current = { from, to };
+            }
+          }
+        }
+        
+        if (!savedSelectionRef.current) {
+          const { from, to } = editor.state.selection;
+          console.log("[DragButton] No context or drag handle, using cursor", { from, to });
+          savedSelectionRef.current = { from, to };
+        }
       }
     }
     
     setOpen(true);
-  }, [editor, isDragging]);
+  }, [editor, isDragging, nodeHandleContext]);
 
   if (!editor) return null;
 
   // Default menu actions
   const handleDelete = () => {
     console.log("[DragButton] handleDelete called", { savedSelection: savedSelectionRef.current });
+    // Hide the handle immediately before deleting to prevent flash
+    nodeHandleContext?.hide();
+    setOpen(false);
+    
     if (savedSelectionRef.current) {
       const { from, to } = savedSelectionRef.current;
       console.log("[DragButton] Deleting range", { from, to });
-      editor.chain().focus().deleteRange({ from, to }).run();
+      // Use deleteRange without focus() to avoid scrolling to cursor position
+      editor.commands.deleteRange({ from, to });
       savedSelectionRef.current = null;
     } else {
       console.log("[DragButton] No saved selection, deleting current selection");
-      editor.chain().focus().deleteSelection().run();
+      editor.commands.deleteSelection();
     }
-    setOpen(false);
   };
 
   const handleDuplicate = () => {
@@ -367,34 +423,50 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
       const { from, to } = savedSelectionRef.current;
       console.log("[DragButton] Duplicating range", { from, to });
       
-      // Resolve position to find the parent block node
-      const $from = editor.state.doc.resolve(from);
-      console.log("[DragButton] Resolved position", { 
-        pos: from, 
-        depth: $from.depth, 
-        parent: $from.parent?.type.name,
-        nodeAtDepth0: $from.node(0)?.type.name,
-        nodeAtDepth1: $from.depth >= 1 ? $from.node(1)?.type.name : 'N/A'
-      });
+      // Resolve position INSIDE the node (from is the boundary position, from+1 is inside)
+      // This ensures we get the correct depth for the block node
+      const posInside = Math.min(from + 1, to - 1);
+      const $pos = editor.state.doc.resolve(posInside);
       
       // Must use depth >= 1 to avoid "no position before top-level node" error
-      if ($from.depth < 1) {
+      if ($pos.depth < 1) {
         console.log("[DragButton] Cannot duplicate - position is at document level");
         setOpen(false);
         return;
       }
       
-      const depth = 1;
-      const blockStart = $from.before(depth);
-      const blockEnd = $from.after(depth);
+      // Find the correct depth - check if we're in a list item
+      let depth = 1;
+      for (let d = $pos.depth; d >= 1; d--) {
+        const node = $pos.node(d);
+        if (node.type.name === 'listItem' || node.type.name === 'taskItem') {
+          depth = d;
+          break;
+        }
+      }
+      // If not in a list item, use depth 1 (top-level block)
+      depth = Math.min(depth, $pos.depth);
+      
+      console.log("[DragButton] Resolved position", { 
+        from,
+        to,
+        posInside,
+        depth: $pos.depth,
+        selectedDepth: depth,
+        parent: $pos.parent?.type.name,
+        nodeAtDepth: $pos.node(depth)?.type.name
+      });
+      
+      const blockStart = $pos.before(depth);
+      const blockEnd = $pos.after(depth);
       
       // Get the actual node at this position
-      const node = $from.node(depth);
+      const node = $pos.node(depth);
       console.log("[DragButton] Block node", { blockStart, blockEnd, nodeType: node?.type.name, nodeContent: node?.toJSON() });
       
       if (node) {
-        // Insert the duplicated node AFTER the current block
-        editor.chain().focus().insertContentAt(blockEnd, node.toJSON()).run();
+        // Insert the duplicated node AFTER the current block (without focus to avoid scroll)
+        editor.commands.insertContentAt(blockEnd, node.toJSON());
       }
       
       savedSelectionRef.current = null;
@@ -423,11 +495,12 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     if (savedSelectionRef.current) {
       const { from, to } = savedSelectionRef.current;
       console.log("[DragButton] Clearing formatting for range", { from, to });
-      editor.chain().focus().setTextSelection({ from, to }).clearNodes().unsetAllMarks().run();
+      // Set selection and clear formatting without scrolling
+      editor.chain().setTextSelection({ from, to }).clearNodes().unsetAllMarks().run();
       savedSelectionRef.current = null;
     } else {
       console.log("[DragButton] No saved selection, clearing current");
-      editor.chain().focus().clearNodes().unsetAllMarks().run();
+      editor.chain().clearNodes().unsetAllMarks().run();
     }
     setOpen(false);
   };

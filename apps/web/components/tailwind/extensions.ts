@@ -188,5 +188,5 @@ export const defaultExtensions = [
   TextStyle,
   Color,
   CustomKeymap,
-  GlobalDragHandle,
+  // GlobalDragHandle removed - using custom NodeHandle component instead
 ];

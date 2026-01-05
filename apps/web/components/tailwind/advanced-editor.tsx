@@ -21,7 +21,7 @@ import { defaultExtensions } from "./extensions";
 import { ColorSelector } from "./selectors/color-selector";
 import { LinkSelector } from "./selectors/link-selector";
 import { MathSelector } from "./selectors/math-selector";
-import { NodeHandle } from "./selectors/node-handle";
+import { NodeHandle, DEFAULT_NODE_CONFIG } from "./selectors/node-handle";
 import { AddButton, DragButton } from "./selectors/node-handle-items";
 import { NodeSelector } from "./selectors/node-selector";
 import { Separator } from "./ui/separator";
@@ -143,7 +143,11 @@ const TailwindAdvancedEditor = () => {
             <ColorSelector open={openColor} onOpenChange={setOpenColor} />
           </GenerativeMenuSwitch>
 
-          <NodeHandle offsetX={8} offsetY={8}>
+          <NodeHandle 
+            offsetX={8} 
+            offsetY={8}
+            nodeConfig={DEFAULT_NODE_CONFIG}
+          >
             <AddButton />
             <DragButton />
           </NodeHandle>

@@ -20,6 +20,8 @@ interface NodeHandleContextValue {
   /** Lock the node handle to current node (prevents switching when menu is open) */
   setLocked: (locked: boolean) => void;
   isLocked: boolean;
+  /** Immediately hide the node handle (use before destructive actions like delete) */
+  hide: () => void;
 }
 
 const NodeHandleContext = createContext<NodeHandleContextValue | null>(null);
@@ -32,12 +34,34 @@ export const useNodeHandle = () => {
   return context;
 };
 
+/** Supported node tag names for configuration */
+export type NodeTagName = 'LI' | 'LI_MARKER' | 'LI_CHECKBOX' | 'P' | 'PRE' | 'BLOCKQUOTE' | 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'H6';
+
+/** Offset configuration for a specific node type */
+export interface NodeOffsetConfig {
+  /** Additional horizontal offset (added to base offsetX) */
+  offsetX?: number;
+  /** Vertical offset (replaces base offsetY) */
+  offsetY?: number;
+}
+
+/** Per-node offset configuration */
+export type NodeConfig = Partial<Record<NodeTagName, NodeOffsetConfig>>;
+
+/** Default per-node configuration */
+export const DEFAULT_NODE_CONFIG: NodeConfig = {
+  LI_MARKER: { offsetX: 16, offsetY: 2 },  // List items with bullet/number markers
+  LI_CHECKBOX: { offsetX: 0, offsetY: 4 }, // Task list items (no marker)
+};
+
 interface NodeHandleProps {
   children: ReactNode;
   className?: string;
-  /** Offset from the node (negative = left of node) */
+  /** Default offset from the node */
   offsetX?: number;
   offsetY?: number;
+  /** Per-node offset configuration. Key is tag name (uppercase), value is offset overrides */
+  nodeConfig?: NodeConfig;
 }
 
 // Find the block node element at coordinates
@@ -52,12 +76,33 @@ function getNodeAtCoords(x: number, y: number): Element | null {
     '[data-type]',
   ].join(', ');
   
-  return document
-    .elementsFromPoint(x, y)
-    .find((elem) => 
-      elem.parentElement?.matches?.('.ProseMirror') ||
-      elem.matches(selectors)
-    ) || null;
+  const elements = document.elementsFromPoint(x, y);
+  
+  const element = elements.find((elem) => 
+    elem.parentElement?.matches?.('.ProseMirror') ||
+    elem.matches(selectors)
+  ) || null;
+  
+  // If the element is a list container (ol/ul), try to find the closest li at this position
+  // or just skip it since we want to target individual list items
+  if (element?.tagName === 'OL' || element?.tagName === 'UL') {
+    // Look for an li in the elements array instead
+    const li = elements.find(e => e.tagName === 'LI');
+    if (li) return li;
+    // If no li found, return null to avoid targeting the whole list
+    return null;
+  }
+  
+  // If the element is inside a list item, return the list item instead
+  // This prevents p inside li from being treated as separate nodes
+  if (element) {
+    const listItem = element.closest('li');
+    if (listItem) {
+      return listItem;
+    }
+  }
+  
+  return element;
 }
 
 /**
@@ -69,7 +114,7 @@ function getNodeAtCoords(x: number, y: number): Element | null {
  *   <DragButton />
  * </NodeHandle>
  */
-export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0 }: NodeHandleProps) => {
+export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, nodeConfig }: NodeHandleProps) => {
   const { editor } = useEditor();
   const [nodeElement, setNodeElement] = useState<Element | null>(null);
   const [visible, setVisible] = useState(false);
@@ -78,11 +123,51 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0 }: 
   const isHoveringRef = useRef(false);
   const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Merge default config with user config
+  const mergedConfig = { ...DEFAULT_NODE_CONFIG, ...nodeConfig };
+
+  // Helper to get the config key for a node
+  const getNodeConfigKey = (node: Element): NodeTagName | null => {
+    const tag = node.tagName as NodeTagName;
+    
+    // Special handling for list items - detect if it's a checkbox or has a marker
+    if (tag === 'LI') {
+      // Check if it's a task/checkbox item
+      // Task items typically have data-checked attribute or are in a task list
+      const isCheckbox = 
+        node.hasAttribute('data-checked') || 
+        node.closest('[data-type="taskList"]') !== null ||
+        node.querySelector('input[type="checkbox"]') !== null;
+      
+      return isCheckbox ? 'LI_CHECKBOX' : 'LI_MARKER';
+    }
+    
+    return tag;
+  };
+
   // Floating UI setup - position to the left of the node
+  // Adjust offset based on node type
+  const getNodeOffsets = (node: Element | null) => {
+    if (!node) return { x: offsetX, y: offsetY };
+    
+    const configKey = getNodeConfigKey(node);
+    const config = configKey ? mergedConfig[configKey] : null;
+    
+    if (config) {
+      return { 
+        x: offsetX + (config.offsetX ?? 0), 
+        y: config.offsetY ?? offsetY 
+      };
+    }
+    return { x: offsetX, y: offsetY };
+  };
+  
+  const nodeOffsets = getNodeOffsets(nodeElement);
+  
   const { refs, floatingStyles } = useFloating({
     placement: "left-start",
     middleware: [
-      offset({ mainAxis: offsetX, crossAxis: offsetY }),
+      offset({ mainAxis: nodeOffsets.x, crossAxis: nodeOffsets.y }),
       shift({ padding: 8 }),
     ],
     whileElementsMounted: autoUpdate,
@@ -110,6 +195,19 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0 }: 
         clearTimeout(hideTimeoutRef.current);
         hideTimeoutRef.current = null;
       }
+    }
+  }, []);
+
+  // Immediately hide the handle (for use before destructive actions)
+  const hide = useCallback(() => {
+    setVisible(false);
+    setNodeElement(null);
+    setIsLocked(false);
+    isLockedRef.current = false;
+    isHoveringRef.current = false;
+    if (hideTimeoutRef.current) {
+      clearTimeout(hideTimeoutRef.current);
+      hideTimeoutRef.current = null;
     }
   }, []);
 
@@ -191,10 +289,15 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0 }: 
     }
   }, []);
 
-  if (!editor || !nodeElement) return null;
+  if (!editor) return null;
+
+  // Don't render the floating element until we have a node, but keep tracking mouse
+  if (!nodeElement) {
+    return null;
+  }
 
   return (
-    <NodeHandleContext.Provider value={{ editor, nodeElement, setLocked, isLocked }}>
+    <NodeHandleContext.Provider value={{ editor, nodeElement, setLocked, isLocked, hide }}>
       <FloatingPortal>
         <div
           ref={refs.setFloating}
