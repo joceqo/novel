@@ -2,6 +2,7 @@
 
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import type { MultiFileEditorOptions, TemplateType } from "./types";
 import { EditorView } from "./components";
 import { TEMPLATES } from "./templates";
@@ -175,15 +176,20 @@ export const MultiFileEditor = Node.create<MultiFileEditorOptions>({
           const templateFiles = TEMPLATES[template];
           const fileKeys = Object.keys(templateFiles);
 
-          return commands.insertContent({
-            type: this.name,
-            attrs: {
-              files: JSON.stringify(templateFiles),
-              activeFile: fileKeys[0] || "index.html",
-              template,
-              openTabs: JSON.stringify(fileKeys.slice(0, 3)),
+          return commands.insertContent([
+            {
+              type: this.name,
+              attrs: {
+                files: JSON.stringify(templateFiles),
+                activeFile: fileKeys[0] || "index.html",
+                template,
+                openTabs: JSON.stringify(fileKeys.slice(0, 3)),
+              },
             },
-          });
+            {
+              type: 'paragraph',
+            },
+          ]);
         },
     };
   },
@@ -191,6 +197,59 @@ export const MultiFileEditor = Node.create<MultiFileEditorOptions>({
   addKeyboardShortcuts() {
     return {
       "Mod-Alt-m": () => this.editor.commands.setMultiFileEditor(),
+
+      // Arrow Down: Exit to next node when node is selected (not editing inside)
+      ArrowDown: ({ editor }) => {
+        const { selection, doc } = editor.state;
+        const { $from, $to } = selection;
+
+        console.log('[MultiFileEditor] ArrowDown pressed', {
+          from: $from.pos,
+          to: $to.pos,
+          parentNode: $from.parent.type.name,
+          isNodeSelection: selection instanceof NodeSelection,
+        });
+
+        // Only handle if the entire node is selected (node selection)
+        if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+          console.log('[MultiFileEditor] Node is selected, exiting down');
+          const pos = $to.pos + 1;
+          const nodeAfter = doc.nodeAt(pos);
+
+          if (!nodeAfter) {
+            editor.commands.insertContentAt(pos, { type: 'paragraph' });
+          }
+
+          editor.commands.setTextSelection(pos);
+          return true;
+        }
+
+        return false;
+      },
+
+      // Arrow Up: Exit to previous node when node is selected
+      ArrowUp: ({ editor }) => {
+        const { selection, doc } = editor.state;
+        const { $from } = selection;
+
+        console.log('[MultiFileEditor] ArrowUp pressed', {
+          from: $from.pos,
+          parentNode: $from.parent.type.name,
+          isNodeSelection: selection instanceof NodeSelection,
+        });
+
+        // Only handle if the entire node is selected (node selection)
+        if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+          console.log('[MultiFileEditor] Node is selected, exiting up');
+          const pos = $from.pos - 1;
+          if (pos >= 0) {
+            editor.commands.setTextSelection(pos);
+            return true;
+          }
+        }
+
+        return false;
+      },
     };
   },
 });

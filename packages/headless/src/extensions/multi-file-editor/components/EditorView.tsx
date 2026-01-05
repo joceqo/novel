@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, type ComponentType } from "react";
+import { useState, useCallback, useEffect, useRef, type ComponentType } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import type {
   ProjectFiles,
@@ -27,7 +27,11 @@ export function EditorView({
   selected,
   editor,
   options,
+  getPos,
 }: EditorViewProps) {
+  const instanceIdRef = useRef(Math.random().toString(36).substring(7));
+  console.log(`[EditorView ${instanceIdRef.current}] Render - selected: ${selected}, isEditing: will check`);
+  
   const isDarkMode = useDarkMode();
 
   // Parse stored files from node attributes
@@ -76,6 +80,8 @@ export function EditorView({
   const [showFileExplorer, setShowFileExplorer] = useState(options.showFileExplorer);
   const [showOutput, setShowOutput] = useState(false);
   const [outputCollapsed, setOutputCollapsed] = useState(false);
+  // Track where to focus when entering the editor: 'start' (from above) or 'end' (from below)
+  const [focusPosition, setFocusPosition] = useState<'start' | 'end' | undefined>(undefined);
 
   // Execution hook
   const { state: executionState, run, stop, isRunning } = useExecution({
@@ -356,15 +362,89 @@ export function EditorView({
     []
   );
 
+  // Handle exit up - move cursor to position before this node (but keep editor expanded)
+  const handleExitUp = useCallback(() => {
+    console.log(`[EditorView ${instanceIdRef.current}] handleExitUp called`);
+    if (typeof getPos !== "function") return;
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    
+    // Clear focus position when exiting
+    setFocusPosition(undefined);
+    
+    // Set selection before this node (don't collapse the editor)
+    editor.commands.setTextSelection(pos);
+    editor.commands.focus();
+    console.log(`[EditorView ${instanceIdRef.current}] Exited up, cursor at pos: ${pos}`);
+  }, [editor, getPos]);
+
+  // Handle exit down - move cursor to position after this node (but keep editor expanded)
+  const handleExitDown = useCallback(() => {
+    console.log(`[EditorView ${instanceIdRef.current}] handleExitDown called`);
+    if (typeof getPos !== "function") return;
+    const pos = getPos();
+    if (typeof pos !== "number") return;
+    
+    // Clear focus position when exiting
+    setFocusPosition(undefined);
+    
+    // Set selection after this node (don't collapse the editor)
+    const nodeSize = node.nodeSize;
+    editor.commands.setTextSelection(pos + nodeSize);
+    editor.commands.focus();
+    console.log(`[EditorView ${instanceIdRef.current}] Exited down, cursor at pos: ${pos + nodeSize}`);
+  }, [editor, getPos, node.nodeSize]);
+
+  // Track previous selection position to detect entry direction
+  const prevSelectionRef = useRef<number | null>(null);
+  
+  // Track whether we were previously selected
+  const wasSelectedRef = useRef(false);
+
+  // Update previous selection position whenever selection changes
+  useEffect(() => {
+    const { from } = editor.state.selection;
+    console.log(`[EditorView ${instanceIdRef.current}] Selection tracking - from: ${from}, selected: ${selected}`);
+    // Only update prevSelection when NOT selected (so we capture the position before entering)
+    if (!selected) {
+      prevSelectionRef.current = from;
+    }
+  }, [editor.state.selection, selected]);
+
   // Auto-enter edit mode when selected
   useEffect(() => {
+    console.log(`[EditorView ${instanceIdRef.current}] Auto-enter effect - selected: ${selected}, isEditing: ${isEditing}, userExitedEditing: ${userExitedEditing}, wasSelected: ${wasSelectedRef.current}`);
     if (selected && !isEditing && !userExitedEditing) {
+      console.log(`[EditorView ${instanceIdRef.current}] Entering edit mode`);
       setIsEditing(true);
     }
     if (!selected && userExitedEditing) {
       setUserExitedEditing(false);
     }
-  }, [selected, isEditing, userExitedEditing]);
+    
+    // Detect re-entry: was not selected, now is selected
+    if (selected && !wasSelectedRef.current) {
+      console.log(`[EditorView ${instanceIdRef.current}] Re-entered (was not selected, now selected)`);
+      // Determine entry direction based on previous cursor position
+      if (typeof getPos === "function") {
+        const nodePos = getPos();
+        const nodeEnd = nodePos + node.nodeSize;
+        const prevFrom = prevSelectionRef.current;
+        
+        console.log(`[EditorView ${instanceIdRef.current}] Entry detection - nodePos: ${nodePos}, nodeEnd: ${nodeEnd}, prevFrom: ${prevFrom}`);
+        
+        if (prevFrom !== null && prevFrom >= nodeEnd) {
+          console.log(`[EditorView ${instanceIdRef.current}] Entering from BELOW, focus end`);
+          setFocusPosition('end');
+        } else {
+          console.log(`[EditorView ${instanceIdRef.current}] Entering from ABOVE, focus start`);
+          setFocusPosition('start');
+        }
+      }
+    }
+    
+    wasSelectedRef.current = selected;
+  }, [selected, isEditing, userExitedEditing, getPos, node.nodeSize]);
 
   // Edit mode (expanded)
   if (isEditing) {
@@ -431,6 +511,9 @@ export function EditorView({
                     onChange={handleContentChange}
                     editable={editor.isEditable}
                     isDarkMode={isDarkMode}
+                    onExitUp={handleExitUp}
+                    onExitDown={handleExitDown}
+                    focusPosition={focusPosition}
                   />
                 </div>
 

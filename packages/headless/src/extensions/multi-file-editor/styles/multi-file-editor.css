@@ -54,6 +54,24 @@
   min-height: 0;
 }
 
+/* Override TipTap's selected node highlight for multi-file editor */
+.ProseMirror:not(.dragging) .ProseMirror-selectednode:has(.novel-mfe) {
+  outline: none !important;
+  background-color: transparent !important;
+  transition: none !important;
+  box-shadow: none !important;
+}
+
+/* Subtle selection indicator - visible border when selected */
+.ProseMirror-selectednode .novel-mfe {
+  outline: 2px solid var(--mfe-accent, #6366f1) !important;
+  outline-offset: 0px;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  transition: outline 0.15s ease;
+  border-color: var(--mfe-accent, #6366f1) !important;
+}
+
 .novel-mfe * {
   box-sizing: border-box;
 }

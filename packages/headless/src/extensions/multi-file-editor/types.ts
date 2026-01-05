@@ -66,6 +66,12 @@ export interface EditorComponentProps {
   className?: string;
   /** Whether dark mode is enabled */
   isDarkMode?: boolean;
+  /** Callback when user tries to exit upward (Arrow Up on first line) */
+  onExitUp?: () => void;
+  /** Callback when user tries to exit downward (Arrow Down on last line) */
+  onExitDown?: () => void;
+  /** Where to place cursor when focusing: 'start' (first line) or 'end' (last line) */
+  focusPosition?: 'start' | 'end';
 }
 
 /**

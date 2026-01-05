@@ -13,37 +13,129 @@ export function CodeMirrorEditor({
   onChange,
   editable,
   isDarkMode = false,
+  onExitUp,
+  onExitDown,
+  focusPosition,
 }: EditorComponentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<unknown>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const onChangeRef = useRef(onChange);
+  const onExitUpRef = useRef(onExitUp);
+  const onExitDownRef = useRef(onExitDown);
+  // Generation counter to track valid initialization (handles StrictMode)
+  const initVersionRef = useRef(0);
+  // Unique instance ID for debugging
+  const instanceIdRef = useRef(Math.random().toString(36).substring(7));
 
-  // Keep callback ref updated
+  // Keep callback refs updated
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
+  useEffect(() => {
+    onExitUpRef.current = onExitUp;
+    onExitDownRef.current = onExitDown;
+  }, [onExitUp, onExitDown]);
+
   // Initialize CodeMirror
   useEffect(() => {
-    if (!containerRef.current) return;
+    const id = instanceIdRef.current;
+    // Increment version - any previous async operations will see stale version
+    const currentVersion = ++initVersionRef.current;
+    console.log(`[CM ${id}] useEffect START - version: ${currentVersion}`);
+    
+    if (!containerRef.current) {
+      console.log(`[CM ${id}] No container, returning`);
+      return;
+    }
 
-    let cleanup: (() => void) | undefined;
+    // Destroy existing editor if any (for re-initialization)
+    if (viewRef.current) {
+      console.log(`[CM ${id}] Destroying existing editor`);
+      (viewRef.current as { destroy: () => void }).destroy();
+      viewRef.current = null;
+    }
 
     const loadCodeMirror = async () => {
+      console.log(`[CM ${id}] loadCodeMirror START - version: ${currentVersion}`);
       const { EditorView, basicSetup } = await import("codemirror");
       const { EditorState } = await import("@codemirror/state");
       const { oneDark } = await import("@codemirror/theme-one-dark");
 
-      if (!containerRef.current) return;
+      // Check if this initialization is still valid (not superseded by newer one)
+      if (initVersionRef.current !== currentVersion) {
+        console.log(`[CM ${id}] Version mismatch after import (${currentVersion} vs ${initVersionRef.current}), aborting`);
+        return;
+      }
+      
+      if (!containerRef.current) {
+        console.log(`[CM ${id}] No container after import, aborting`);
+        return;
+      }
 
-      // Clear existing editor
+      // Clear existing editor content
       containerRef.current.innerHTML = "";
 
       // Get language support
       const languageSupport = await getLanguageSupport(language);
+      
+      // Check version again after language loading
+      if (initVersionRef.current !== currentVersion || !containerRef.current) {
+        console.log(`[CM ${id}] Version mismatch after language load, aborting`);
+        return;
+      }
+
+      // Import keymap for keyboard handling
+      const { keymap } = await import("@codemirror/view");
+      const { Prec } = await import("@codemirror/state");
+
+      // Check version after keymap import
+      if (initVersionRef.current !== currentVersion || !containerRef.current) {
+        console.log(`[CM ${id}] Version mismatch after keymap import, aborting`);
+        return;
+      }
+
+      // Create high-priority keymap for arrow navigation (must run before basicSetup's keymaps)
+      const arrowKeymap = Prec.highest(keymap.of([
+        {
+          key: "ArrowUp",
+          run: (view) => {
+            const { state } = view;
+            const { from } = state.selection.main;
+            const line = state.doc.lineAt(from);
+            const isFirstLine = line.number === 1;
+            console.log(`[CM ${id}] ArrowUp pressed - line: ${line.number}/${state.doc.lines}, isFirstLine: ${isFirstLine}`);
+            // If cursor is on the first line, exit upward
+            if (isFirstLine) {
+              console.log(`[CM ${id}] Exiting upward, calling onExitUp`);
+              onExitUpRef.current?.();
+              return true;
+            }
+            return false; // Let CodeMirror handle normal navigation
+          },
+        },
+        {
+          key: "ArrowDown",
+          run: (view) => {
+            const { state } = view;
+            const { from } = state.selection.main;
+            const line = state.doc.lineAt(from);
+            const isLastLine = line.number === state.doc.lines;
+            console.log(`[CM ${id}] ArrowDown pressed - line: ${line.number}/${state.doc.lines}, isLastLine: ${isLastLine}`);
+            // If cursor is on the last line, exit downward
+            if (isLastLine) {
+              console.log(`[CM ${id}] Exiting downward, calling onExitDown`);
+              onExitDownRef.current?.();
+              return true;
+            }
+            return false; // Let CodeMirror handle normal navigation
+          },
+        },
+      ]));
 
       const extensions = [
+        arrowKeymap, // Must be first for highest priority
         basicSetup,
         EditorView.lineWrapping,
         EditorState.readOnly.of(!editable),
@@ -110,6 +202,13 @@ export function CodeMirrorEditor({
         extensions,
       });
 
+      // Final version check before creating editor
+      if (initVersionRef.current !== currentVersion || !containerRef.current) {
+        console.log(`[CM ${id}] Version mismatch before create, aborting`);
+        return;
+      }
+
+      console.log(`[CM ${id}] Creating EditorView, version: ${currentVersion}, value length: ${value.length}`);
       const view = new EditorView({
         state,
         parent: containerRef.current,
@@ -117,16 +216,18 @@ export function CodeMirrorEditor({
 
       viewRef.current = view;
       setIsLoaded(true);
-
-      cleanup = () => {
-        view.destroy();
-      };
+      console.log(`[CM ${id}] Editor created successfully`);
     };
 
     loadCodeMirror();
 
+    // Cleanup function for StrictMode and unmount
     return () => {
-      cleanup?.();
+      console.log(`[CM ${id}] CLEANUP - version was: ${currentVersion}, current: ${initVersionRef.current}`);
+      if (viewRef.current) {
+        (viewRef.current as { destroy: () => void }).destroy();
+        viewRef.current = null;
+      }
     };
   }, [language, editable, isDarkMode]);
 
@@ -145,6 +246,48 @@ export function CodeMirrorEditor({
       });
     }
   }, [value, isLoaded]);
+
+  // Handle focus position (when entering from above/below)
+  useEffect(() => {
+    const id = instanceIdRef.current;
+    console.log(`[CM ${id}] Focus position effect - focusPosition: ${focusPosition}, isLoaded: ${isLoaded}, hasView: ${!!viewRef.current}`);
+    
+    if (!viewRef.current || !isLoaded || !focusPosition) {
+      console.log(`[CM ${id}] Focus position effect - skipping (viewRef: ${!!viewRef.current}, isLoaded: ${isLoaded}, focusPosition: ${focusPosition})`);
+      return;
+    }
+
+    const view = viewRef.current as {
+      state: { doc: { line: (n: number) => { from: number; to: number }; lines: number } };
+      dispatch: (spec: unknown) => void;
+      focus: () => void;
+    };
+
+    console.log(`[CM ${id}] Applying focus position: ${focusPosition}, total lines: ${view.state.doc.lines}`);
+
+    if (focusPosition === 'end') {
+      // Move cursor to the end of the last line
+      const lastLine = view.state.doc.line(view.state.doc.lines);
+      console.log(`[CM ${id}] Moving to last line, pos: ${lastLine.to}`);
+      view.dispatch({
+        selection: { anchor: lastLine.to },
+        scrollIntoView: true,
+      });
+      console.log(`[CM ${id}] Focused on last line: ${view.state.doc.lines}`);
+    } else if (focusPosition === 'start') {
+      // Move cursor to the start of the first line
+      const firstLine = view.state.doc.line(1);
+      console.log(`[CM ${id}] Moving to first line, pos: ${firstLine.from}`);
+      view.dispatch({
+        selection: { anchor: firstLine.from },
+        scrollIntoView: true,
+      });
+      console.log(`[CM ${id}] Focused on first line`);
+    }
+    
+    view.focus();
+    console.log(`[CM ${id}] Called view.focus()`);
+  }, [focusPosition, isLoaded]);
 
   return (
     <div
