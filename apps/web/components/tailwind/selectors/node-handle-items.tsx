@@ -304,14 +304,20 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
   const handleClick = useCallback((e: React.MouseEvent) => {
     // Don't open menu if we just finished dragging
     if (isDragging) return;
-    
+
     e.preventDefault();
     e.stopPropagation();
     setShowTooltip(false);
-    
+
+    // If already open, just close it
+    if (open) {
+      setOpen(false);
+      return;
+    }
+
     // Reset saved selection at the start
     savedSelectionRef.current = null;
-    
+
     if (editor) {
       // Use the nodeElement from NodeHandle context if available
       const targetNode = nodeHandleContext?.nodeElement;
@@ -575,7 +581,7 @@ export const DragButton = ({ className, menuItems, additionalItems, children }: 
     
     console.log("[DragButton] handleClick COMPLETE - savedSelection:", savedSelectionRef.current);
     setOpen(true);
-  }, [editor, isDragging, nodeHandleContext]);
+  }, [editor, isDragging, nodeHandleContext, open]);
 
   if (!editor) return null;
 

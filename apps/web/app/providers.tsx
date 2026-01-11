@@ -5,6 +5,7 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/react";
 import useLocalStorage from "@/hooks/use-local-storage";
+import { BlogProvider } from "@/lib/contexts/blog-context";
 
 export const AppContext = createContext<{
   font: string;
@@ -32,9 +33,11 @@ export default function Providers({ children }: { children: ReactNode }) {
           setFont,
         }}
       >
-        <ToasterProvider />
-        {children}
-        <Analytics />
+        <BlogProvider>
+          <ToasterProvider />
+          {children}
+          <Analytics />
+        </BlogProvider>
       </AppContext.Provider>
     </ThemeProvider>
   );

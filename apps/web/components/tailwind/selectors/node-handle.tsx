@@ -131,14 +131,14 @@ function getNodeAtCoords(x: number, y: number): Element | null {
 
 /**
  * NodeHandle - Uses Floating UI to position handle relative to the hovered node.
- * 
+ *
  * @example
- * <NodeHandle offsetX={-48}>
+ * <NodeHandle offsetX={48}>
  *   <AddButton />
  *   <DragButton />
  * </NodeHandle>
  */
-export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, nodeConfig }: NodeHandleProps) => {
+export const NodeHandle = ({ children, className, offsetX = 8, offsetY = 4, nodeConfig }: NodeHandleProps) => {
   const { editor } = useEditor();
   const [nodeElement, setNodeElement] = useState<Element | null>(null);
   const [visible, setVisible] = useState(false);
@@ -187,7 +187,14 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, no
   };
   
   const nodeOffsets = getNodeOffsets(nodeElement);
-  
+
+  console.log('📐 NodeHandle: Calculated offsets', {
+    nodeOffsets,
+    nodeElement: nodeElement?.tagName,
+    baseOffsetX: offsetX,
+    baseOffsetY: offsetY,
+  });
+
   const { refs, floatingStyles } = useFloating({
     placement: "left-start",
     middleware: [
@@ -197,9 +204,19 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, no
     whileElementsMounted: autoUpdate,
   });
 
+  console.log('🎨 NodeHandle: Floating styles', {
+    floatingStyles,
+    visible,
+  });
+
   // Update the reference element when nodeElement changes
   useEffect(() => {
     if (nodeElement) {
+      console.log('🎯 NodeHandle: Setting reference element', {
+        tagName: nodeElement.tagName,
+        className: nodeElement.className,
+        rect: nodeElement.getBoundingClientRect(),
+      });
       refs.setReference(nodeElement);
     }
   }, [nodeElement, refs]);
@@ -270,8 +287,15 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, no
 
       // Find the node at the cursor position (search a bit to the right for better detection)
       const node = getNodeAtCoords(e.clientX + 20, e.clientY);
-      
+
       if (node) {
+        console.log('🖱️ NodeHandle: Found node at cursor', {
+          tagName: node.tagName,
+          className: node.className,
+          cursorPos: { x: e.clientX, y: e.clientY },
+          nodeRect: node.getBoundingClientRect(),
+        });
+
         if (hideTimeoutRef.current) {
           clearTimeout(hideTimeoutRef.current);
           hideTimeoutRef.current = null;
@@ -319,6 +343,28 @@ export const NodeHandle = ({ children, className, offsetX = -48, offsetY = 0, no
   if (!nodeElement) {
     return null;
   }
+
+  // Log when rendering
+  const nodeRect = nodeElement?.getBoundingClientRect();
+  console.log('🎭 NodeHandle: Rendering', {
+    visible,
+    hasNodeElement: !!nodeElement,
+    nodeElement: nodeElement?.tagName,
+    floatingStyles,
+    referencePosition: nodeRect ? {
+      top: nodeRect.top,
+      left: nodeRect.left,
+      right: nodeRect.right,
+      bottom: nodeRect.bottom,
+      width: nodeRect.width,
+      height: nodeRect.height,
+    } : null,
+    calculatedFloatingPosition: {
+      transform: floatingStyles.transform,
+      left: floatingStyles.left,
+      top: floatingStyles.top,
+    }
+  });
 
   return (
     <NodeHandleContext.Provider value={{ editor, nodeElement, setLocked, isLocked, hide }}>

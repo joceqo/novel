@@ -1,3 +1,6 @@
+/* Import system fonts */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 /* Tailwind CSS */
 @tailwind base;
 @tailwind components;
@@ -5,8 +8,7 @@
 
 /* Storybook global styles and CSS variables */
 
-/* Import system fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 
 :root {
   /* Base theme variables */
