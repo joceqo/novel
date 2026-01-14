@@ -1,10 +1,10 @@
 /**
  * Hook for browser-based speech-to-text transcription
- * Uses transformers.js Whisper - runs entirely in the browser
+ * Uses Web Worker with transformers.js Whisper - runs off the main thread
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { getSharedPipeline, isWhisperPreloaded } from "./whisper-preload";
+import { isWhisperPreloaded, transcribeWithWorker, preloadWhisperModel } from "./whisper-preload";
 
 const LOG_PREFIX = "[Transcription]";
 
@@ -42,54 +42,21 @@ export interface TranscriptionState {
 
 export interface UseWhisperOptions {
   model?: WhisperModel;
+  /**
+   * Custom transcription function - bypasses built-in browser Whisper.
+   * Use this for desktop apps with local Whisper binary or external APIs.
+   * Receives the audio blob and should return transcript segments.
+   */
+  transcribe?: (audioBlob: Blob) => Promise<TranscriptSegment[]>;
   onPartialTranscript?: (text: string) => void;
   onTranscript?: (segments: TranscriptSegment[]) => void;
 }
 
-// Map our model names to HuggingFace model IDs (all multilingual)
-const MODEL_MAP: Record<WhisperModel, string> = {
-  // Original Whisper multilingual models
-  "tiny": "Xenova/whisper-tiny",
-  "base": "Xenova/whisper-base",
-  "small": "Xenova/whisper-small",
-  "medium": "Xenova/whisper-medium",
-  // Distil-Whisper multilingual (smaller, faster, similar accuracy to large)
-  "distil-large-v3": "distil-whisper/distil-large-v3",
-  "distil-large-v2": "distil-whisper/distil-large-v2",
-};
-
-// Default to distil-large-v3 - multilingual, ~750MB, similar accuracy to large
-const DEFAULT_MODEL: WhisperModel = "distil-large-v3";
-
-// Types for transformers.js
-interface TransformersModule {
-  pipeline: (
-    task: string,
-    model: string,
-    options?: { progress_callback?: (progress: ProgressEvent) => void }
-  ) => Promise<TranscriptionPipeline>;
-}
-
-interface ProgressEvent {
-  status: string;
-  progress?: number;
-  file?: string;
-}
-
-interface TranscriptionPipeline {
-  (audio: Float32Array, options?: { return_timestamps?: boolean | "word" }): Promise<TranscriptionResult>;
-}
-
-interface TranscriptionResult {
-  text: string;
-  chunks?: Array<{
-    text: string;
-    timestamp: [number, number];
-  }>;
-}
+// Default to small - multilingual, ~466MB, good balance of speed and accuracy
+const DEFAULT_MODEL: WhisperModel = "small";
 
 export function useWhisperTranscription(options: UseWhisperOptions = {}) {
-  const { model = DEFAULT_MODEL, onPartialTranscript, onTranscript } = options;
+  const { model = DEFAULT_MODEL, transcribe: customTranscribe, onPartialTranscript, onTranscript } = options;
 
   const [state, setState] = useState<TranscriptionState>({
     isModelLoading: false,
@@ -102,7 +69,6 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
     error: null,
   });
 
-  const pipelineRef = useRef<TranscriptionPipeline | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
@@ -128,21 +94,20 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
     return true;
   }, []);
 
-  // Load the Whisper model via transformers.js
+  // Load the Whisper model (triggers preload if not already done)
   const loadModel = useCallback(
     async (modelName: WhisperModel = model) => {
       console.log(LOG_PREFIX, "loadModel() called with model:", modelName);
 
-      if (pipelineRef.current) {
-        console.log(LOG_PREFIX, "Model already loaded");
+      // If using custom transcribe callback, no model loading needed
+      if (customTranscribe) {
+        console.log(LOG_PREFIX, "Using custom transcribe callback, skipping model load");
         return true;
       }
 
-      // Check if model was preloaded globally
-      const sharedPipeline = getSharedPipeline();
-      if (sharedPipeline && isWhisperPreloaded()) {
-        console.log(LOG_PREFIX, "Using preloaded model from global cache");
-        pipelineRef.current = sharedPipeline as TranscriptionPipeline;
+      // Check if already preloaded
+      if (isWhisperPreloaded()) {
+        console.log(LOG_PREFIX, "Model already preloaded in worker");
         setState((s) => ({
           ...s,
           isModelLoading: false,
@@ -163,38 +128,27 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
       }));
 
       try {
-        console.log(LOG_PREFIX, "Dynamically importing @huggingface/transformers...");
-        const { pipeline } = await import("@huggingface/transformers") as TransformersModule;
-        console.log(LOG_PREFIX, "Import successful");
+        console.log(LOG_PREFIX, "Starting model preload in worker...");
 
-        const hfModel = MODEL_MAP[modelName] || MODEL_MAP["small"];
-        console.log(LOG_PREFIX, "Loading model:", hfModel);
+        const success = await preloadWhisperModel({
+          model: modelName,
+          onProgress: (progress, status) => {
+            console.log(LOG_PREFIX, `Loading: ${progress}% - ${status}`);
+            setState((s) => ({ ...s, modelLoadProgress: progress }));
+          },
+        });
 
-        const transcriber = await pipeline(
-          "automatic-speech-recognition",
-          hfModel,
-          {
-            progress_callback: (progress: ProgressEvent) => {
-              if (progress.status === "progress" && progress.progress !== undefined) {
-                const pct = Math.round(progress.progress);
-                console.log(LOG_PREFIX, `Loading: ${pct}% (${progress.file || ""})`);
-                setState((s) => ({ ...s, modelLoadProgress: pct }));
-              } else if (progress.status === "done") {
-                console.log(LOG_PREFIX, "File loaded:", progress.file);
-              }
-            },
-          }
-        );
-
-        pipelineRef.current = transcriber;
-        console.log(LOG_PREFIX, "Model loaded successfully!");
-
-        setState((s) => ({
-          ...s,
-          isModelLoading: false,
-          modelLoadProgress: 100,
-        }));
-        return true;
+        if (success) {
+          console.log(LOG_PREFIX, "Model loaded successfully in worker!");
+          setState((s) => ({
+            ...s,
+            isModelLoading: false,
+            modelLoadProgress: 100,
+          }));
+          return true;
+        } else {
+          throw new Error("Failed to load model in worker");
+        }
       } catch (err) {
         console.error(LOG_PREFIX, "loadModel() FAILED:", err);
         const message = err instanceof Error ? err.message : "Failed to load model";
@@ -206,7 +160,7 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
         return false;
       }
     },
-    [model, checkSupport]
+    [model, customTranscribe, checkSupport]
   );
 
   // Start recording audio
@@ -217,8 +171,8 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
       return;
     }
 
-    // Load model if not already loaded
-    if (!pipelineRef.current) {
+    // Ensure model is loaded (skip if using custom transcribe)
+    if (!customTranscribe && !isWhisperPreloaded()) {
       console.log(LOG_PREFIX, "Model not loaded yet, loading now...");
       const loaded = await loadModel();
       if (!loaded) {
@@ -280,7 +234,7 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
       const message = err instanceof Error ? err.message : "Failed to start recording";
       setState((s) => ({ ...s, error: message }));
     }
-  }, [state.isRecording, loadModel]);
+  }, [state.isRecording, loadModel, customTranscribe]);
 
   // Stop recording and transcribe
   const stopRecording = useCallback(async () => {
@@ -327,38 +281,36 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
       return null;
     }
 
-    // Convert blob to Float32Array for Whisper
+    // Make audio blob available immediately (before transcription)
+    // This allows UI to show audio player while transcription runs
+    setState((s) => ({ ...s, audioBlob }));
+
+    // Transcribe audio
     try {
-      console.log(LOG_PREFIX, "Converting audio for transcription...");
-      const audioData = await blobToFloat32Array(audioBlob);
-      console.log(LOG_PREFIX, "Audio converted, samples:", audioData.length);
+      let segments: TranscriptSegment[];
 
-      if (!pipelineRef.current) {
-        throw new Error("Whisper model not loaded");
-      }
+      // Use custom transcribe callback if provided
+      if (customTranscribe) {
+        console.log(LOG_PREFIX, "Using custom transcribe callback...");
+        segments = await customTranscribe(audioBlob);
+        console.log(LOG_PREFIX, "Custom transcription result:", segments);
+      } else {
+        // Use worker-based transcription (non-blocking)
+        console.log(LOG_PREFIX, "Sending audio to worker for transcription...");
+        const audioBuffer = await audioBlob.arrayBuffer();
 
-      console.log(LOG_PREFIX, "Running transcription...");
-      const result = await pipelineRef.current(audioData, {
-        return_timestamps: true,
-      });
-      console.log(LOG_PREFIX, "Transcription result:", result);
-
-      // Parse result into segments
-      const segments: TranscriptSegment[] = [];
-      if (result.chunks && result.chunks.length > 0) {
-        for (const chunk of result.chunks) {
-          segments.push({
-            text: chunk.text.trim(),
-            start: chunk.timestamp[0] * 1000,
-            end: chunk.timestamp[1] * 1000,
-          });
-        }
-      } else if (result.text) {
-        segments.push({
-          text: result.text.trim(),
-          start: 0,
-          end: Date.now() - recordingStartTimeRef.current,
+        const workerSegments = await transcribeWithWorker(audioBuffer, {
+          task: "transcribe", // Keep original language (don't translate to English)
         });
+
+        console.log(LOG_PREFIX, "Worker transcription result:", workerSegments);
+
+        // Convert to TranscriptSegment format
+        segments = workerSegments.map((seg) => ({
+          text: seg.text,
+          start: seg.start,
+          end: seg.end,
+        }));
       }
 
       const fullText = segments.map((s) => s.text).join(" ");
@@ -387,7 +339,7 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
       }));
       return { segments: [], audioBlob };
     }
-  }, [state.isRecording, onTranscript, onPartialTranscript]);
+  }, [state.isRecording, customTranscribe, onTranscript, onPartialTranscript]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -428,24 +380,8 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
     typeof window !== "undefined" &&
     !!navigator.mediaDevices?.getUserMedia;
 
-  // Sync with shared pipeline on mount/update
-  useEffect(() => {
-    if (!pipelineRef.current) {
-      const sharedPipeline = getSharedPipeline();
-      if (sharedPipeline && isWhisperPreloaded()) {
-        console.log(LOG_PREFIX, "Syncing with preloaded model");
-        pipelineRef.current = sharedPipeline as TranscriptionPipeline;
-        setState((s) => ({
-          ...s,
-          isModelLoading: false,
-          modelLoadProgress: 100,
-        }));
-      }
-    }
-  }, []);
-
-  // Check if model is loaded (local or global)
-  const isModelLoaded = pipelineRef.current !== null || isWhisperPreloaded();
+  // Check if model is loaded (worker ready or using custom transcribe)
+  const isModelLoaded = !!customTranscribe || isWhisperPreloaded();
 
   // Get current stream for visualization
   const stream = streamRef.current;
@@ -460,37 +396,4 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
     isModelLoaded,
     stream,
   };
-}
-
-/**
- * Convert audio Blob to Float32Array at 16kHz for Whisper
- */
-async function blobToFloat32Array(blob: Blob): Promise<Float32Array> {
-  const arrayBuffer = await blob.arrayBuffer();
-  const audioContext = new AudioContext({ sampleRate: 16000 });
-
-  try {
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-    // Get mono channel
-    const channelData = audioBuffer.getChannelData(0);
-
-    // Resample to 16kHz if needed
-    if (audioBuffer.sampleRate !== 16000) {
-      const ratio = audioBuffer.sampleRate / 16000;
-      const newLength = Math.round(channelData.length / ratio);
-      const resampled = new Float32Array(newLength);
-
-      for (let i = 0; i < newLength; i++) {
-        const srcIndex = Math.round(i * ratio);
-        const idx = Math.min(srcIndex, channelData.length - 1);
-        resampled[i] = channelData[idx] ?? 0;
-      }
-
-      return resampled;
-    }
-
-    return channelData;
-  } finally {
-    await audioContext.close();
-  }
 }

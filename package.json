@@ -6,7 +6,7 @@
     "publish:packages": "changeset publish",
     "version:packages": "turbo build && changeset version",
     "build": "turbo build",
-    "dev": "turbo dev --filter=web",
+    "dev": "turbo dev --filter=web --filter=novel",
     "format": "turbo format --continue --",
     "format:fix": "turbo format --continue -- --write",
     "lint": "turbo lint --continue --",

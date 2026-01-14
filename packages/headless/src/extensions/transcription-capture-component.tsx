@@ -9,6 +9,7 @@ import { captureBeReal, isMediaCaptureSupported } from "../utils/media-capture";
 import {
   subscribeToPreloadState,
   getPreloadState,
+  transcribeWithWorker,
   type PreloadState,
 } from "../utils/whisper-preload";
 
@@ -33,11 +34,30 @@ const MODEL_SIZES: Record<string, string> = {
   "distil-large-v2": "~750MB",
 };
 
+// Supported languages for transcription
+const SUPPORTED_LANGUAGES: { code: string; name: string }[] = [
+  { code: "auto", name: "Auto-detect" },
+  { code: "english", name: "English" },
+  { code: "french", name: "French" },
+  { code: "spanish", name: "Spanish" },
+  { code: "german", name: "German" },
+  { code: "italian", name: "Italian" },
+  { code: "portuguese", name: "Portuguese" },
+  { code: "dutch", name: "Dutch" },
+  { code: "russian", name: "Russian" },
+  { code: "chinese", name: "Chinese" },
+  { code: "japanese", name: "Japanese" },
+  { code: "korean", name: "Korean" },
+  { code: "arabic", name: "Arabic" },
+  { code: "hindi", name: "Hindi" },
+];
+
 type RecordingState = "idle" | "recording" | "processing" | "complete";
 
 export function TranscriptionCaptureComponent({
   node,
   updateAttributes,
+  extension,
 }: NodeViewProps) {
   const attrs = node.attrs as {
     transcript: string;
@@ -53,17 +73,28 @@ export function TranscriptionCaptureComponent({
 
   const [isCapturing, setIsCapturing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [selectedLanguage, setSelectedLanguage] = useState("auto");
+  const [copySuccess, setCopySuccess] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const [currentTime, setCurrentTime] = useState(0);
+  const renderCountRef = useRef(0);
+  renderCountRef.current++;
 
-  // Get whisper model from data attribute or default (distil-large-v3 multilingual ~750MB)
-  const whisperModel = attrs["data-whisper-model"] || "distil-large-v3";
+  console.log("[TranscriptionCapture] render #", renderCountRef.current, "recordingState:", recordingState, "hasAudioData:", !!audioData);
+
+  // Get whisper model from data attribute or default (small multilingual ~466MB)
+  const whisperModel = attrs["data-whisper-model"] || "small";
+
+  // Get custom transcribe callback from extension options (for desktop apps / custom APIs)
+  const customTranscribe = extension?.options?.transcribe as
+    | ((audioBlob: Blob) => Promise<TranscriptSegment[]>)
+    | undefined;
 
   // Get global preload state
   const preloadState = usePreloadState();
 
   const whisper = useWhisperTranscription({
     model: whisperModel,
+    transcribe: customTranscribe,
     onPartialTranscript: (text) => {
       // Optionally update UI with partial transcript during recording
     },
@@ -115,7 +146,7 @@ export function TranscriptionCaptureComponent({
     }
   }, [isCapturing, updateAttributes]);
 
-  // Handle stop recording
+  // Handle stop recording - audio is saved by effect when blob becomes available
   const handleStopRecording = useCallback(async () => {
     console.log(LOG_PREFIX, "handleStopRecording() clicked");
     updateAttributes({ recordingState: "processing" });
@@ -125,16 +156,12 @@ export function TranscriptionCaptureComponent({
     console.log(LOG_PREFIX, "whisper.stopRecording() result:", result ? "got result" : "no result");
 
     if (result) {
-      console.log(LOG_PREFIX, "Converting audio blob to base64...");
-      const audioBase64 = await blobToBase64(result.audioBlob);
-      console.log(LOG_PREFIX, "Audio base64 length:", audioBase64?.length || 0);
-
+      // Update with transcript (audio is already saved by effect)
       updateAttributes({
         transcript: JSON.stringify(result.segments),
-        audioData: audioBase64,
         recordingState: "complete",
       });
-      console.log(LOG_PREFIX, "Recording complete, attributes updated");
+      console.log(LOG_PREFIX, "Recording complete, transcript saved");
     } else {
       console.log(LOG_PREFIX, "No result, resetting to idle");
       updateAttributes({ recordingState: "idle" });
@@ -143,7 +170,9 @@ export function TranscriptionCaptureComponent({
 
   // Handle delete node
   const handleDelete = useCallback(() => {
-    // This would require editor access - for now just reset
+    // Reset whisper hook state (clears audioBlob, etc.)
+    whisper.reset();
+    // Reset node attributes
     updateAttributes({
       transcript: "[]",
       audioData: null,
@@ -152,15 +181,15 @@ export function TranscriptionCaptureComponent({
       recordingState: "idle",
       capturedAt: null,
     });
-  }, [updateAttributes]);
+  }, [updateAttributes, whisper]);
 
-  // Handle retry transcription
-  const handleRetryTranscription = useCallback(async () => {
+  // Handle retry transcription with optional language
+  const handleRetryTranscription = useCallback(async (language?: string) => {
     if (!audioData || isRetrying) return;
 
+    const langToUse = language ?? selectedLanguage;
     console.log(LOG_PREFIX, "=== RETRY TRANSCRIPTION START ===");
-    console.log(LOG_PREFIX, "Audio data length:", audioData.length);
-    console.log(LOG_PREFIX, "Audio data type:", audioData.substring(0, 50));
+    console.log(LOG_PREFIX, "Language:", langToUse);
 
     setIsRetrying(true);
 
@@ -173,134 +202,26 @@ export function TranscriptionCaptureComponent({
           console.error(LOG_PREFIX, "Failed to load model for retry");
           return;
         }
-        console.log(LOG_PREFIX, "Model loaded successfully");
       }
 
-      // Convert base64 back to blob
-      console.log(LOG_PREFIX, "Converting base64 to blob...");
+      // Convert base64 back to ArrayBuffer
       const response = await fetch(audioData);
       const audioBlob = await response.blob();
-      console.log(LOG_PREFIX, "Audio blob created:", {
-        size: audioBlob.size,
-        type: audioBlob.type,
-      });
-
-      if (audioBlob.size === 0) {
-        console.error(LOG_PREFIX, "Audio blob is empty!");
-        return;
-      }
-
-      // Convert blob to Float32Array for Whisper
-      console.log(LOG_PREFIX, "Converting blob to Float32Array...");
       const arrayBuffer = await audioBlob.arrayBuffer();
-      console.log(LOG_PREFIX, "ArrayBuffer size:", arrayBuffer.byteLength);
 
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      let audioBuffer: AudioBuffer;
-      try {
-        audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-        console.log(LOG_PREFIX, "AudioBuffer decoded:", {
-          duration: audioBuffer.duration,
-          sampleRate: audioBuffer.sampleRate,
-          numberOfChannels: audioBuffer.numberOfChannels,
-          length: audioBuffer.length,
-        });
-      } catch (decodeErr) {
-        console.error(LOG_PREFIX, "Failed to decode audio data:", decodeErr);
-        await audioContext.close();
-        return;
-      }
-
-      const channelData = audioBuffer.getChannelData(0);
-      console.log(LOG_PREFIX, "Channel data length:", channelData.length);
-      console.log(LOG_PREFIX, "Sample values (first 10):", Array.from(channelData.slice(0, 10)));
-      console.log(LOG_PREFIX, "Sample values (last 10):", Array.from(channelData.slice(-10)));
-
-      // Check if audio is silent
-      let maxAmplitude = 0;
-      let sumAmplitude = 0;
-      for (let i = 0; i < channelData.length; i++) {
-        const abs = Math.abs(channelData[i]);
-        if (abs > maxAmplitude) maxAmplitude = abs;
-        sumAmplitude += abs;
-      }
-      const avgAmplitude = sumAmplitude / channelData.length;
-      console.log(LOG_PREFIX, "Audio amplitude:", {
-        max: maxAmplitude,
-        avg: avgAmplitude,
-        isSilent: maxAmplitude < 0.001,
+      // Use worker for transcription (supports language parameter)
+      const workerSegments = await transcribeWithWorker(arrayBuffer, {
+        task: "transcribe",
+        language: langToUse === "auto" ? undefined : langToUse,
       });
 
-      if (maxAmplitude < 0.001) {
-        console.warn(LOG_PREFIX, "Audio appears to be silent or near-silent!");
-      }
+      const newSegments: TranscriptSegment[] = workerSegments.map((seg) => ({
+        text: seg.text,
+        start: seg.start,
+        end: seg.end,
+      }));
 
-      // Resample to 16kHz if needed
-      let audioDataForWhisper = channelData;
-      if (audioBuffer.sampleRate !== 16000) {
-        console.log(LOG_PREFIX, "Resampling from", audioBuffer.sampleRate, "to 16000 Hz");
-        const ratio = audioBuffer.sampleRate / 16000;
-        const newLength = Math.round(channelData.length / ratio);
-        audioDataForWhisper = new Float32Array(newLength);
-        for (let i = 0; i < newLength; i++) {
-          const srcIndex = Math.round(i * ratio);
-          const idx = Math.min(srcIndex, channelData.length - 1);
-          audioDataForWhisper[i] = channelData[idx] ?? 0;
-        }
-        console.log(LOG_PREFIX, "Resampled to", audioDataForWhisper.length, "samples");
-      }
-
-      await audioContext.close();
-
-      // Import and use transformers.js pipeline directly
-      console.log(LOG_PREFIX, "Importing transformers.js...");
-      const { pipeline } = await import("@huggingface/transformers");
-
-      console.log(LOG_PREFIX, "Creating transcription pipeline...");
-      const transcriber = await pipeline(
-        "automatic-speech-recognition",
-        "Xenova/whisper-tiny.en",
-        { progress_callback: (p: { status: string; progress?: number }) => {
-          if (p.status === "progress" && p.progress) {
-            console.log(LOG_PREFIX, "Transcriber loading:", p.progress, "%");
-          }
-        }}
-      );
-
-      console.log(LOG_PREFIX, "Running transcription on", audioDataForWhisper.length, "samples...");
-      const result = await transcriber(audioDataForWhisper, {
-        return_timestamps: true,
-      });
-      console.log(LOG_PREFIX, "Transcription result:", JSON.stringify(result, null, 2));
-
-      // Parse result
-      const newSegments: TranscriptSegment[] = [];
-      if (result.chunks && result.chunks.length > 0) {
-        for (const chunk of result.chunks) {
-          newSegments.push({
-            text: chunk.text.trim(),
-            start: chunk.timestamp[0] * 1000,
-            end: chunk.timestamp[1] * 1000,
-          });
-        }
-      } else if (result.text) {
-        newSegments.push({
-          text: result.text.trim(),
-          start: 0,
-          end: audioBuffer.duration * 1000,
-        });
-      }
-
-      console.log(LOG_PREFIX, "Parsed segments:", newSegments);
-
-      if (newSegments.length === 0 || (newSegments.length === 1 && !newSegments[0].text)) {
-        console.warn(LOG_PREFIX, "No meaningful transcript generated");
-        console.log(LOG_PREFIX, "This could be because:");
-        console.log(LOG_PREFIX, "  - Audio is too short");
-        console.log(LOG_PREFIX, "  - Audio is silent or has very low volume");
-        console.log(LOG_PREFIX, "  - Audio format is not recognized");
-        console.log(LOG_PREFIX, "  - Speech is not clear enough");
-      }
+      console.log(LOG_PREFIX, "Transcription result:", newSegments);
 
       updateAttributes({
         transcript: JSON.stringify(newSegments),
@@ -309,28 +230,47 @@ export function TranscriptionCaptureComponent({
 
     } catch (err) {
       console.error(LOG_PREFIX, "Retry transcription failed:", err);
-      if (err instanceof Error) {
-        console.error(LOG_PREFIX, "Error name:", err.name);
-        console.error(LOG_PREFIX, "Error message:", err.message);
-        console.error(LOG_PREFIX, "Error stack:", err.stack);
-      }
     } finally {
       setIsRetrying(false);
     }
-  }, [audioData, isRetrying, whisper, updateAttributes]);
+  }, [audioData, isRetrying, selectedLanguage, whisper, updateAttributes]);
 
-  // Update audio time for transcript highlighting
+  // Handle language change
+  const handleLanguageChange = useCallback((newLanguage: string) => {
+    setSelectedLanguage(newLanguage);
+    // Automatically re-transcribe with new language
+    if (audioData && recordingState === "complete") {
+      handleRetryTranscription(newLanguage);
+    }
+  }, [audioData, recordingState, handleRetryTranscription]);
+
+  // Handle copy transcript
+  const handleCopyTranscript = useCallback(async () => {
+    const text = segments.map((s) => s.text).join(" ");
+    if (!text) return;
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopySuccess(true);
+      setTimeout(() => setCopySuccess(false), 2000);
+    } catch (err) {
+      console.error(LOG_PREFIX, "Failed to copy:", err);
+    }
+  }, [segments]);
+
+  // Save audio data immediately when blob becomes available (before transcription completes)
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
+    if (whisper.audioBlob && !audioData && recordingState === "processing") {
+      console.log(LOG_PREFIX, "Audio blob available during processing, saving immediately...");
+      blobToBase64(whisper.audioBlob).then((base64) => {
+        if (base64) {
+          updateAttributes({ audioData: base64 });
+          console.log(LOG_PREFIX, "Audio data saved, player can now display");
+        }
+      });
+    }
+  }, [whisper.audioBlob, audioData, recordingState, updateAttributes]);
 
-    const handleTimeUpdate = () => {
-      setCurrentTime(audio.currentTime * 1000); // Convert to ms
-    };
-
-    audio.addEventListener("timeupdate", handleTimeUpdate);
-    return () => audio.removeEventListener("timeupdate", handleTimeUpdate);
-  }, []);
 
   // Check browser support
   const isSupported = whisper.isSupported && isMediaCaptureSupported();
@@ -378,20 +318,29 @@ export function TranscriptionCaptureComponent({
             <div className="mb-4 overflow-hidden rounded-lg bg-blue-50/80 dark:bg-blue-900/20">
               <div className="flex items-center justify-between px-3 py-2.5">
                 <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300">
-                  {whisper.isModelLoaded || preloadState.progress === 100 ? (
-                    <CheckIcon className="h-4 w-4 text-green-600" />
+                  {customTranscribe ? (
+                    <>
+                      <CheckIcon className="h-4 w-4 text-green-600" />
+                      <span>Custom transcription</span>
+                    </>
+                  ) : whisper.isModelLoaded || preloadState.progress === 100 ? (
+                    <>
+                      <CheckIcon className="h-4 w-4 text-green-600" />
+                      <span>Whisper {whisperModel} ready</span>
+                    </>
+                  ) : preloadState.isLoading || whisper.isModelLoading ? (
+                    <>
+                      <CloudIcon className="h-4 w-4" />
+                      <span>{preloadState.status || "Loading..."}</span>
+                    </>
                   ) : (
-                    <CloudIcon className="h-4 w-4" />
+                    <>
+                      <CloudIcon className="h-4 w-4" />
+                      <span>Whisper {whisperModel} ({MODEL_SIZES[whisperModel] || "~1GB"})</span>
+                    </>
                   )}
-                  <span>
-                    {preloadState.isLoading || whisper.isModelLoading
-                      ? preloadState.status || "Loading..."
-                      : whisper.isModelLoaded || preloadState.progress === 100
-                        ? `Whisper ${whisperModel} ready`
-                        : `Whisper ${whisperModel} (${MODEL_SIZES[whisperModel] || "~1GB"})`}
-                  </span>
                 </div>
-                {!preloadState.isLoading && !whisper.isModelLoading && !whisper.isModelLoaded && preloadState.progress !== 100 && (
+                {!customTranscribe && !preloadState.isLoading && !whisper.isModelLoading && !whisper.isModelLoaded && preloadState.progress !== 100 && (
                   <button
                     type="button"
                     onClick={() => whisper.loadModel()}
@@ -405,7 +354,7 @@ export function TranscriptionCaptureComponent({
                     {preloadState.progress || whisper.modelLoadProgress}%
                   </span>
                 )}
-                {(whisper.isModelLoaded || preloadState.progress === 100) && !preloadState.isLoading && !whisper.isModelLoading && (
+                {(customTranscribe || whisper.isModelLoaded || preloadState.progress === 100) && !preloadState.isLoading && !whisper.isModelLoading && (
                   <span className="text-xs font-medium text-green-600 dark:text-green-400">
                     Ready
                   </span>
@@ -437,9 +386,9 @@ export function TranscriptionCaptureComponent({
               </button>
               <div className="text-center">
                 <div className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
-                  {whisper.isModelLoading ? "Loading model..." : whisper.isModelLoaded ? "Tap to record" : "Tap to record"}
+                  {whisper.isModelLoading ? "Loading model..." : "Tap to record"}
                 </div>
-                {!whisper.isModelLoaded && !whisper.isModelLoading && (
+                {!customTranscribe && !whisper.isModelLoaded && !whisper.isModelLoading && (
                   <div className="mt-1 text-xs text-neutral-500">Model will download on first use</div>
                 )}
               </div>
@@ -476,16 +425,18 @@ export function TranscriptionCaptureComponent({
             />
           )}
 
+          {/* Audio Player - shared between processing and complete states to avoid remounting */}
+          {(recordingState === "processing" || recordingState === "complete") && audioData && (
+            <AudioPlayer audioData={audioData} audioRef={audioRef} />
+          )}
+
           {/* Processing State */}
           {recordingState === "processing" && (
-            <div className="flex flex-col items-center gap-4 py-8">
-              <div className="relative h-10 w-10">
-                <div className="absolute inset-0 animate-spin rounded-full border-4 border-neutral-200 border-t-blue-500 dark:border-neutral-700" />
+            <div className="flex items-center justify-center gap-3 py-4">
+              <div className="relative h-5 w-5">
+                <div className="absolute inset-0 animate-spin rounded-full border-2 border-neutral-200 border-t-blue-500 dark:border-neutral-700" />
               </div>
-              <div className="text-center">
-                <div className="text-sm font-medium text-neutral-700 dark:text-neutral-200">Processing</div>
-                <div className="text-xs text-neutral-500">Transcribing your audio...</div>
-              </div>
+              <div className="text-sm text-neutral-500">Transcribing...</div>
             </div>
           )}
 
@@ -523,10 +474,49 @@ export function TranscriptionCaptureComponent({
                 </div>
               )}
 
-              {/* Audio Player */}
-              {audioData && (
-                <AudioPlayer audioData={audioData} audioRef={audioRef} />
-              )}
+              {/* Language selector and actions */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs text-neutral-500">Language:</label>
+                  <select
+                    value={selectedLanguage}
+                    onChange={(e) => handleLanguageChange(e.target.value)}
+                    disabled={isRetrying}
+                    className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-700 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-200"
+                  >
+                    {SUPPORTED_LANGUAGES.map((lang) => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.name}
+                      </option>
+                    ))}
+                  </select>
+                  {isRetrying && (
+                    <span className="flex items-center gap-1 text-xs text-blue-500">
+                      <RefreshIcon className="h-3 w-3 animate-spin" />
+                      Transcribing...
+                    </span>
+                  )}
+                </div>
+                {segments.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCopyTranscript}
+                    className="flex items-center gap-1.5 rounded-md border border-neutral-200 bg-white px-2 py-1 text-xs text-neutral-600 transition hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-600"
+                  >
+                    {copySuccess ? (
+                      <>
+                        <CheckIcon className="h-3.5 w-3.5 text-green-500" />
+                        Copied!
+                      </>
+                    ) : (
+                      <>
+                        <CopyIcon className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
 
               {/* Transcript */}
               {segments.length > 0 && (
@@ -546,7 +536,7 @@ export function TranscriptionCaptureComponent({
                     <div className="text-sm text-neutral-500">No transcript available</div>
                     <button
                       type="button"
-                      onClick={handleRetryTranscription}
+                      onClick={() => handleRetryTranscription()}
                       disabled={isRetrying || !audioData}
                       className="flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
                     >
@@ -638,6 +628,14 @@ function RefreshIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    </svg>
+  );
+}
+
+function CopyIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
     </svg>
   );
 }
@@ -886,7 +884,7 @@ function useAudioAmplitude(stream: MediaStream | null): number {
       // Calculate average amplitude
       let sum = 0;
       for (let i = 0; i < dataArray.length; i++) {
-        sum += dataArray[i];
+        sum += dataArray[i] ?? 0;
       }
       const avg = sum / dataArray.length;
       // Convert to 0-100 scale
@@ -920,30 +918,69 @@ function AudioPlayer({
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const internalAudioRef = useRef<HTMLAudioElement>(null);
   const waveformRef = useRef<HTMLDivElement>(null);
+  const mountIdRef = useRef(Math.random().toString(36).slice(2, 8));
 
   const actualAudioRef = audioRef.current ? audioRef : internalAudioRef;
 
-  // Analyze audio and generate waveform data
+  // Log mount/unmount
   useEffect(() => {
+    console.log("[AudioPlayer] MOUNTED, id:", mountIdRef.current);
+    return () => {
+      console.log("[AudioPlayer] UNMOUNTED, id:", mountIdRef.current);
+    };
+  }, []);
+
+  // Track if waveform has been generated for this audioData
+  const audioDataHashRef = useRef<string | null>(null);
+  const hasGeneratedWaveformRef = useRef(false);
+
+  // Create blob URL immediately so player can work
+  useEffect(() => {
+    // Skip if same audioData
+    if (audioDataHashRef.current === audioData && blobUrl) {
+      console.log("[AudioPlayer] Same audioData, skipping blob creation");
+      return;
+    }
+    audioDataHashRef.current = audioData;
+    hasGeneratedWaveformRef.current = false;
+
     let url: string | null = null;
+
+    const createUrl = async () => {
+      console.log("[AudioPlayer] Creating blob URL...");
+      const response = await fetch(audioData);
+      const blob = await response.blob();
+      url = URL.createObjectURL(blob);
+      setBlobUrl(url);
+      console.log("[AudioPlayer] Blob URL created");
+    };
+
+    createUrl();
+
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [audioData, blobUrl]);
+
+  // Generate waveform in background (non-blocking)
+  useEffect(() => {
+    if (!blobUrl) return;
+
+    // Skip if already generated for this blob
+    if (hasGeneratedWaveformRef.current) {
+      console.log("[AudioPlayer] Waveform already generated, skipping");
+      return;
+    }
+
     let cancelled = false;
 
-    const analyzeAudio = async () => {
+    const generateWaveform = async () => {
       try {
-        setIsLoading(true);
-        console.log("[WaveformPlayer] Analyzing audio...");
-
-        // Convert base64 to blob
-        const response = await fetch(audioData);
-        const blob = await response.blob();
-        url = URL.createObjectURL(blob);
-        setBlobUrl(url);
-
-        // Decode audio to get waveform and accurate duration
-        const arrayBuffer = await blob.arrayBuffer();
+        console.log("[AudioPlayer] Generating waveform...");
+        const response = await fetch(blobUrl);
+        const arrayBuffer = await response.arrayBuffer();
         const audioContext = new AudioContext();
         const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
 
@@ -952,9 +989,9 @@ function AudioPlayer({
           return;
         }
 
-        // Get accurate duration from decoded audio
+        // Set duration
         setDuration(audioBuffer.duration);
-        console.log("[WaveformPlayer] Duration:", audioBuffer.duration);
+        console.log("[AudioPlayer] Duration:", audioBuffer.duration);
 
         // Generate waveform data (downsample to ~100 bars)
         const channelData = audioBuffer.getChannelData(0);
@@ -976,21 +1013,19 @@ function AudioPlayer({
         setWaveformData(normalized);
 
         await audioContext.close();
-        setIsLoading(false);
-        console.log("[WaveformPlayer] Ready");
+        console.log("[AudioPlayer] Waveform ready");
+        hasGeneratedWaveformRef.current = true;
       } catch (err) {
-        console.error("[WaveformPlayer] Error:", err);
-        setIsLoading(false);
+        console.error("[AudioPlayer] Waveform error:", err);
       }
     };
 
-    analyzeAudio();
+    generateWaveform();
 
     return () => {
       cancelled = true;
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [audioData]);
+  }, [blobUrl]);
 
   // Track playback time
   useEffect(() => {
@@ -1001,23 +1036,39 @@ function AudioPlayer({
     const handleEnded = () => setIsPlaying(false);
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
+    const handleLoadedMetadata = () => {
+      if (audio.duration && isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
+    };
 
     audio.addEventListener("timeupdate", handleTimeUpdate);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("play", handlePlay);
     audio.addEventListener("pause", handlePause);
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+
+    // Also check if metadata already loaded
+    if (audio.duration && isFinite(audio.duration)) {
+      setDuration(audio.duration);
+    }
 
     return () => {
       audio.removeEventListener("timeupdate", handleTimeUpdate);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("play", handlePlay);
       audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
     };
   }, [actualAudioRef, blobUrl]);
 
   const togglePlay = useCallback(() => {
+    console.log("[AudioPlayer] togglePlay called, id:", mountIdRef.current, "isPlaying:", isPlaying);
     const audio = actualAudioRef.current;
-    if (!audio) return;
+    if (!audio) {
+      console.log("[AudioPlayer] No audio element!");
+      return;
+    }
 
     if (isPlaying) {
       audio.pause();
@@ -1048,15 +1099,7 @@ function AudioPlayer({
 
   const progress = duration > 0 ? currentTime / duration : 0;
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-neutral-100 bg-neutral-50 p-4 dark:border-neutral-700/50 dark:bg-neutral-800/50">
-        <div className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-blue-500" />
-        <span className="text-sm text-neutral-500">Analyzing audio...</span>
-      </div>
-    );
-  }
-
+  // Show player immediately - waveform loads in background
   return (
     <div className="rounded-lg border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-700/50 dark:bg-neutral-800/50">
       <div className="flex items-center gap-3">
@@ -1064,7 +1107,8 @@ function AudioPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white shadow-sm transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
+          disabled={!blobUrl}
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
         >
           {isPlaying ? (
             <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
@@ -1082,7 +1126,7 @@ function AudioPlayer({
         <div
           ref={waveformRef}
           onClick={handleWaveformClick}
-          className="relative flex h-10 flex-1 cursor-pointer items-end gap-px overflow-hidden rounded-md bg-neutral-200/50 px-1 dark:bg-neutral-700/50"
+          className="relative flex h-10 flex-1 cursor-pointer items-end gap-[1px] overflow-hidden rounded-md bg-neutral-200/50 px-1 dark:bg-neutral-700/50"
         >
           {waveformData.length > 0 ? (
             waveformData.map((amplitude, i) => {
@@ -1091,7 +1135,7 @@ function AudioPlayer({
               return (
                 <div
                   key={i}
-                  className={`w-0.5 rounded-full transition-colors ${
+                  className={`min-w-[2px] flex-1 rounded-full transition-colors ${
                     isPlayed ? "bg-neutral-900 dark:bg-white" : "bg-neutral-400 dark:bg-neutral-500"
                   }`}
                   style={{ height: `${barHeight}px` }}

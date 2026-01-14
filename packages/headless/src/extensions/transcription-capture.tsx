@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { TranscriptionCaptureComponent } from "./transcription-capture-component";
+import type { TranscriptSegment, WhisperModel } from "../utils/use-whisper-transcription";
 
 export interface TranscriptionCaptureAttributes {
   /** JSON stringified transcript segments */
@@ -19,8 +20,14 @@ export interface TranscriptionCaptureAttributes {
 
 export interface TranscriptionCaptureOptions {
   HTMLAttributes: Record<string, unknown>;
-  /** Whisper model to use */
-  whisperModel?: "tiny.en" | "base.en" | "small.en" | "tiny-en-q5_1" | "base-en-q5_1";
+  /** Whisper model to use (default: "small") */
+  whisperModel?: WhisperModel;
+  /**
+   * Custom transcription function - bypasses built-in browser Whisper.
+   * Use this for desktop apps with local Whisper binary or external APIs.
+   * Receives the audio blob and should return transcript segments.
+   */
+  transcribe?: (audioBlob: Blob) => Promise<TranscriptSegment[]>;
   /** JPEG quality for captures (0-1) */
   captureQuality?: number;
   /** Max width for captured images */
@@ -53,7 +60,8 @@ export const TranscriptionCapture = Node.create<TranscriptionCaptureOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
-      whisperModel: "small.en",
+      whisperModel: "small" as WhisperModel,
+      transcribe: undefined,
       captureQuality: 0.8,
       captureMaxWidth: 1920,
     };
@@ -145,7 +153,7 @@ export const TranscriptionCapture = Node.create<TranscriptionCaptureOptions>({
     return ReactNodeViewRenderer(TranscriptionCaptureComponent, {
       attrs: {
         ...this.options.HTMLAttributes,
-        "data-whisper-model": this.options.whisperModel ?? "small.en",
+        "data-whisper-model": this.options.whisperModel ?? "small",
         "data-capture-quality": String(this.options.captureQuality ?? 0.8),
         "data-capture-max-width": String(this.options.captureMaxWidth ?? 1920),
       },

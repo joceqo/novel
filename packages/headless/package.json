@@ -11,7 +11,7 @@
     "dist"
   ],
   "scripts": {
-    "dev": "tsup --watch",
+    "dev": "pnpm build:css && tsup --watch",
     "typecheck": "tsc --noEmit",
     "build": "tsup && pnpm build:css",
     "build:css": "pnpx @tailwindcss/cli -i ./src/styles.css -o ./dist/styles.css --minify",

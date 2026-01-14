@@ -20,9 +20,9 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-// Preload Whisper distil-large-v3 model when browser is idle (~750MB, multilingual)
+// Preload Whisper small model when browser is idle (~466MB, multilingual, good speed/accuracy balance)
 preloadWhisperOnIdle({
-  model: 'distil-large-v3',
+  model: 'small',
   onProgress: (progress, status) => {
     console.log(`[Whisper Preload] ${progress}% - ${status}`)
   },

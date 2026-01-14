@@ -8,7 +8,7 @@ export default defineConfig((options: Options) => ({
   minify: true,
   format: ["cjs", "esm"],
   dts: true,
-  clean: true,
+  clean: !options.watch,
   external: ["react", "react-dom", "@huggingface/transformers"],
   ...options,
 }));
