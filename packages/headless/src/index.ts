@@ -60,6 +60,8 @@ export {
   Mathematics,
   CharacterCount,
   GlobalDragHandle,
+  TranscriptionCapture,
+  type TranscriptionCaptureOptions,
   Command,
   renderItems,
   createSuggestionItems,
@@ -83,7 +85,23 @@ export {
   getUrlFromString,
   getPrevText,
   getAllContent,
+  // Media capture utilities
+  captureBeReal,
+  captureWebcam,
+  captureScreen,
+  isMediaCaptureSupported,
+  type CaptureResult,
+  type CaptureOptions,
+  // Whisper transcription hook
+  useWhisperTranscription,
+  type TranscriptWord,
+  type TranscriptSegment,
+  type WhisperModel,
+  type UseWhisperOptions,
 } from "./utils";
+
+// Lowlight for code highlighting
+export { createLowlight, common, all } from "lowlight";
 
 // Store and Atoms
 export { queryAtom, rangeAtom } from "./utils/atoms";

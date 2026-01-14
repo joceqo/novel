@@ -42,3 +42,9 @@ export const getAllContent = (editor: EditorInstance) => {
 
   return editor.storage.markdown.serializer.serialize(doc) as string;
 };
+
+// Media capture utilities
+export * from "./media-capture";
+
+// Whisper transcription hook
+export * from "./use-whisper-transcription";

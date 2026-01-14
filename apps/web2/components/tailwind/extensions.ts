@@ -19,6 +19,7 @@ import {
   TiptapImage,
   TiptapLink,
   TiptapUnderline,
+  TranscriptionCapture,
   Twitter,
   UpdatedImage,
   UploadImagesPlugin,
@@ -165,6 +166,12 @@ const markdownExtension = MarkdownExtension.configure({
   transformCopiedText: false,
 });
 
+const transcriptionCapture = TranscriptionCapture.configure({
+  whisperModel: "small.en",
+  captureQuality: 0.8,
+  captureMaxWidth: 1920,
+});
+
 export const defaultExtensions = [
   starterKit,
   placeholder,
@@ -177,6 +184,7 @@ export const defaultExtensions = [
   aiHighlight,
   codeBlockLowlight,
   multiFileEditor,
+  transcriptionCapture,
   Mermaid,
   youtube,
   twitter,

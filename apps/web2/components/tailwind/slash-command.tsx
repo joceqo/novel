@@ -10,6 +10,7 @@ import {
   List,
   ListOrdered,
   MessageSquarePlus,
+  Mic,
   Text,
   TextQuote,
   Twitter,
@@ -127,6 +128,15 @@ export const suggestionItems = createSuggestionItems([
     icon: <Code2 size={18} />,
     command: ({ editor, range }) => {
       editor.chain().focus().deleteRange(range).setMultiFileEditor({ template: "react" }).run();
+    },
+  },
+  {
+    title: "Transcription + Capture",
+    description: "Record audio with BeReal-style screen & webcam captures.",
+    searchTerms: ["transcription", "audio", "voice", "recording", "capture", "bereal", "webcam", "screen", "whisper"],
+    icon: <Mic size={18} />,
+    command: ({ editor, range }) => {
+      editor.chain().focus().deleteRange(range).setTranscriptionCapture().run();
     },
   },
   {

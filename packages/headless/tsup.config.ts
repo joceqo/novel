@@ -9,6 +9,6 @@ export default defineConfig((options: Options) => ({
   format: ["cjs", "esm"],
   dts: true,
   clean: true,
-  external: ["react", "react-dom"],
+  external: ["react", "react-dom", "@huggingface/transformers"],
   ...options,
 }));
