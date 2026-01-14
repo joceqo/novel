@@ -6,7 +6,8 @@ import App from './App'
 import Editor from './components/Editor'
 import './styles/globals.css'
 import './styles/prosemirror.css'
-import 'katex/dist/katex.min.css'
+import '../../../packages/headless/node_modules/katex/dist/katex.min.css'
+import '../../../packages/headless/src/extensions/multi-file-editor/styles/multi-file-editor.css'
 
 const rootRoute = createRootRoute({
   component: () => (

@@ -1,7 +1,12 @@
 import {
   EditorRoot,
   EditorContent,
+  EditorCommand,
+  EditorCommandEmpty,
+  EditorCommandList,
+  EditorCommandItem,
   type JSONContent,
+  EditorBubble,
   StarterKit,
   Placeholder,
   TiptapLink,
@@ -12,10 +17,16 @@ import {
   HorizontalRule,
   CodeBlockLowlight,
   MarkdownExtension,
+  Mermaid,
+  Youtube,
+  Twitter,
+  MultiFileEditor,
+  TranscriptionCapture,
   createLowlight,
   common,
 } from 'novel'
 import { useState } from 'react'
+import { slashCommand, suggestionItems } from './slash-command'
 
 const lowlight = createLowlight(common)
 
@@ -32,6 +43,18 @@ const extensions = [
     lowlight,
   }),
   MarkdownExtension,
+  Mermaid,
+  Youtube,
+  Twitter,
+  MultiFileEditor.configure({
+    defaultTemplate: 'react',
+  }),
+  TranscriptionCapture.configure({
+    whisperModel: 'small.en',
+    captureQuality: 0.8,
+    captureMaxWidth: 1920,
+  }),
+  slashCommand,
 ]
 
 const defaultContent: JSONContent = {
@@ -107,24 +130,164 @@ const defaultContent: JSONContent = {
 
 export default function Editor() {
   const [content, setContent] = useState<JSONContent>(defaultContent)
+  const [darkMode, setDarkMode] = useState(false)
 
   return (
-    <div style={{
-      border: '1px solid #e5e7eb',
-      borderRadius: '8px',
-      minHeight: '400px',
-      backgroundColor: '#fff'
-    }}>
-      <EditorRoot>
-        <EditorContent
-          extensions={extensions}
-          initialContent={content}
-          onUpdate={({ editor }) => {
-            const json = editor.getJSON()
-            setContent(json)
+    <div>
+      <div style={{
+        display: 'flex',
+        justifyContent: 'flex-end',
+        marginBottom: '12px',
+      }}>
+        <button
+          onClick={() => setDarkMode(!darkMode)}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '8px',
+            border: darkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+            backgroundColor: darkMode ? '#1f2937' : '#fff',
+            color: darkMode ? '#f3f4f6' : '#1f2937',
+            cursor: 'pointer',
+            fontSize: '14px',
+            fontWeight: 500,
+            transition: 'all 0.2s',
+            boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.1)',
           }}
-        />
-      </EditorRoot>
+          onMouseOver={(e) => {
+            e.currentTarget.style.backgroundColor = darkMode ? '#374151' : '#f3f4f6'
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.backgroundColor = darkMode ? '#1f2937' : '#fff'
+          }}
+        >
+          {darkMode ? '☀️ Light Mode' : '🌙 Dark Mode'}
+        </button>
+      </div>
+
+      <div
+        className={darkMode ? 'dark' : ''}
+        style={{
+          border: darkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+          borderRadius: '8px',
+          minHeight: '500px',
+          backgroundColor: darkMode ? '#1f2937' : '#fff',
+          boxShadow: darkMode
+            ? '0 1px 3px 0 rgb(0 0 0 / 0.3)'
+            : '0 1px 3px 0 rgb(0 0 0 / 0.1)',
+          transition: 'all 0.2s',
+        }}
+      >
+        <EditorRoot>
+          <EditorContent
+            extensions={extensions}
+            initialContent={content}
+            onUpdate={({ editor }) => {
+              const json = editor.getJSON()
+              setContent(json)
+            }}
+            editorProps={{
+              attributes: {
+                class: 'prose prose-lg focus:outline-none max-w-full',
+                style: darkMode ? 'color: #f3f4f6;' : 'color: #1f2937;',
+              },
+            }}
+          >
+            <EditorCommand
+              className="slash-command"
+              style={{
+                zIndex: 50,
+                height: 'auto',
+                maxHeight: '330px',
+                overflowY: 'auto',
+                borderRadius: '8px',
+                border: darkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+                backgroundColor: darkMode ? '#1f2937' : '#fff',
+                padding: '8px',
+                boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)',
+              }}
+            >
+              <EditorCommandEmpty
+                style={{
+                  padding: '8px',
+                  color: darkMode ? '#9ca3af' : '#6b7280',
+                }}
+              >
+                No results
+              </EditorCommandEmpty>
+              <EditorCommandList>
+                {suggestionItems.map((item) => (
+                  <EditorCommandItem
+                    value={item.title}
+                    onCommand={(val) => item.command?.(val)}
+                    className="slash-command-item"
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      alignItems: 'center',
+                      gap: '8px',
+                      borderRadius: '6px',
+                      padding: '8px',
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                      transition: 'background-color 0.15s',
+                      color: darkMode ? '#f3f4f6' : '#1f2937',
+                    }}
+                    key={item.title}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = darkMode ? '#374151' : '#f3f4f6'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent'
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        height: '40px',
+                        width: '40px',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: '6px',
+                        border: darkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+                        backgroundColor: darkMode ? '#111827' : '#fff',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.icon}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ margin: 0, fontWeight: 500 }}>{item.title}</p>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: '12px',
+                          color: darkMode ? '#9ca3af' : '#6b7280',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {item.description}
+                      </p>
+                    </div>
+                  </EditorCommandItem>
+                ))}
+              </EditorCommandList>
+            </EditorCommand>
+
+            <EditorBubble
+              style={{
+                display: 'flex',
+                backgroundColor: darkMode ? '#1f2937' : '#fff',
+                boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)',
+                border: darkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+                borderRadius: '8px',
+                padding: '4px',
+              }}
+            />
+          </EditorContent>
+        </EditorRoot>
+      </div>
     </div>
   )
 }
