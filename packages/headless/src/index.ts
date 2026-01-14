@@ -98,6 +98,14 @@ export {
   type TranscriptSegment,
   type WhisperModel,
   type UseWhisperOptions,
+  // Whisper model preloading
+  preloadWhisperModel,
+  preloadWhisperOnIdle,
+  isWhisperPreloaded,
+  subscribeToPreloadState,
+  getPreloadState,
+  type PreloadOptions,
+  type PreloadState,
 } from "./utils";
 
 // Lowlight for code highlighting

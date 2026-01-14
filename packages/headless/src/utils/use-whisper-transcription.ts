@@ -4,6 +4,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
+import { getSharedPipeline, isWhisperPreloaded } from "./whisper-preload";
 
 const LOG_PREFIX = "[Transcription]";
 
@@ -25,10 +26,8 @@ export type WhisperModel =
   | "base"
   | "small"
   | "medium"
-  | "tiny.en"
-  | "base.en"
-  | "small.en"
-  | "medium.en";
+  | "distil-large-v3"
+  | "distil-large-v2";
 
 export interface TranscriptionState {
   isModelLoading: boolean;
@@ -47,22 +46,20 @@ export interface UseWhisperOptions {
   onTranscript?: (segments: TranscriptSegment[]) => void;
 }
 
-// Map our model names to HuggingFace model IDs
+// Map our model names to HuggingFace model IDs (all multilingual)
 const MODEL_MAP: Record<WhisperModel, string> = {
-  // Multilingual models (99 languages)
+  // Original Whisper multilingual models
   "tiny": "Xenova/whisper-tiny",
   "base": "Xenova/whisper-base",
   "small": "Xenova/whisper-small",
   "medium": "Xenova/whisper-medium",
-  // English-only models (more accurate for English)
-  "tiny.en": "Xenova/whisper-tiny.en",
-  "base.en": "Xenova/whisper-base.en",
-  "small.en": "Xenova/whisper-small.en",
-  "medium.en": "Xenova/whisper-medium.en",
+  // Distil-Whisper multilingual (smaller, faster, similar accuracy to large)
+  "distil-large-v3": "distil-whisper/distil-large-v3",
+  "distil-large-v2": "distil-whisper/distil-large-v2",
 };
 
-// Default to multilingual small - medium is too large for browser memory (~1.5GB crashes WASM)
-const DEFAULT_MODEL: WhisperModel = "small";
+// Default to distil-large-v3 - multilingual, ~750MB, similar accuracy to large
+const DEFAULT_MODEL: WhisperModel = "distil-large-v3";
 
 // Types for transformers.js
 interface TransformersModule {
@@ -141,6 +138,19 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
         return true;
       }
 
+      // Check if model was preloaded globally
+      const sharedPipeline = getSharedPipeline();
+      if (sharedPipeline && isWhisperPreloaded()) {
+        console.log(LOG_PREFIX, "Using preloaded model from global cache");
+        pipelineRef.current = sharedPipeline as TranscriptionPipeline;
+        setState((s) => ({
+          ...s,
+          isModelLoading: false,
+          modelLoadProgress: 100,
+        }));
+        return true;
+      }
+
       if (!checkSupport()) {
         return false;
       }
@@ -157,7 +167,7 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
         const { pipeline } = await import("@huggingface/transformers") as TransformersModule;
         console.log(LOG_PREFIX, "Import successful");
 
-        const hfModel = MODEL_MAP[modelName] || MODEL_MAP["tiny.en"];
+        const hfModel = MODEL_MAP[modelName] || MODEL_MAP["small"];
         console.log(LOG_PREFIX, "Loading model:", hfModel);
 
         const transcriber = await pipeline(
@@ -418,8 +428,24 @@ export function useWhisperTranscription(options: UseWhisperOptions = {}) {
     typeof window !== "undefined" &&
     !!navigator.mediaDevices?.getUserMedia;
 
-  // Check if model is loaded
-  const isModelLoaded = pipelineRef.current !== null;
+  // Sync with shared pipeline on mount/update
+  useEffect(() => {
+    if (!pipelineRef.current) {
+      const sharedPipeline = getSharedPipeline();
+      if (sharedPipeline && isWhisperPreloaded()) {
+        console.log(LOG_PREFIX, "Syncing with preloaded model");
+        pipelineRef.current = sharedPipeline as TranscriptionPipeline;
+        setState((s) => ({
+          ...s,
+          isModelLoading: false,
+          modelLoadProgress: 100,
+        }));
+      }
+    }
+  }, []);
+
+  // Check if model is loaded (local or global)
+  const isModelLoaded = pipelineRef.current !== null || isWhisperPreloaded();
 
   // Get current stream for visualization
   const stream = streamRef.current;

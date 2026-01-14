@@ -110,6 +110,21 @@ ul[data-type="taskList"] li[data-checked="true"] > div > p {
   transition: outline 0.15s;
 }
 
+/* Override TipTap's selected node highlight for transcription capture */
+.ProseMirror:not(.dragging) .ProseMirror-selectednode:has(.transcription-capture-content) {
+  outline: none !important;
+  background-color: transparent !important;
+  transition: none !important;
+  border-radius: 0;
+}
+
+/* Selection indicator on inner content for transcription capture */
+.ProseMirror-selectednode .transcription-capture-content {
+  outline: 2px solid #5abbf7 !important;
+  outline-offset: 0px;
+  box-shadow: none !important;
+}
+
 .drag-handle {
   position: fixed;
   opacity: 1;

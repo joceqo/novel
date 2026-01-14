@@ -22,6 +22,7 @@ import {
   Twitter,
   MultiFileEditor,
   TranscriptionCapture,
+  GlobalDragHandle,
   createLowlight,
   common,
 } from 'novel'
@@ -54,6 +55,7 @@ const extensions = [
     captureQuality: 0.8,
     captureMaxWidth: 1920,
   }),
+  GlobalDragHandle,
   slashCommand,
 ]
 

@@ -48,3 +48,6 @@ export * from "./media-capture";
 
 // Whisper transcription hook
 export * from "./use-whisper-transcription";
+
+// Whisper model preloading
+export * from "./whisper-preload";

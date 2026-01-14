@@ -1,24 +1,36 @@
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   useWhisperTranscription,
   type TranscriptSegment,
   type WhisperModel,
 } from "../utils/use-whisper-transcription";
 import { captureBeReal, isMediaCaptureSupported } from "../utils/media-capture";
+import {
+  subscribeToPreloadState,
+  getPreloadState,
+  type PreloadState,
+} from "../utils/whisper-preload";
+
+// Hook to use shared preload state
+function usePreloadState(): PreloadState {
+  return useSyncExternalStore(
+    subscribeToPreloadState,
+    getPreloadState,
+    getPreloadState
+  );
+}
 
 const LOG_PREFIX = "[TranscriptionCapture]";
 
-// Model sizes for display
+// Model sizes for display (all multilingual)
 const MODEL_SIZES: Record<string, string> = {
   "tiny": "~75MB",
-  "tiny.en": "~75MB",
   "base": "~142MB",
-  "base.en": "~142MB",
   "small": "~466MB",
-  "small.en": "~466MB",
   "medium": "~1.5GB",
-  "medium.en": "~1.5GB",
+  "distil-large-v3": "~750MB",
+  "distil-large-v2": "~750MB",
 };
 
 type RecordingState = "idle" | "recording" | "processing" | "complete";
@@ -44,8 +56,11 @@ export function TranscriptionCaptureComponent({
   const audioRef = useRef<HTMLAudioElement>(null);
   const [currentTime, setCurrentTime] = useState(0);
 
-  // Get whisper model from data attribute or default (small multilingual - medium crashes browser)
-  const whisperModel = attrs["data-whisper-model"] || "small";
+  // Get whisper model from data attribute or default (distil-large-v3 multilingual ~750MB)
+  const whisperModel = attrs["data-whisper-model"] || "distil-large-v3";
+
+  // Get global preload state
+  const preloadState = usePreloadState();
 
   const whisper = useWhisperTranscription({
     model: whisperModel,
@@ -321,182 +336,230 @@ export function TranscriptionCaptureComponent({
   const isSupported = whisper.isSupported && isMediaCaptureSupported();
 
   return (
-    <NodeViewWrapper
-      className="transcription-capture-node my-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-700 dark:bg-neutral-900"
-      data-drag-handle=""
-    >
-      {/* Header */}
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-medium text-neutral-600 dark:text-neutral-400">
-          <MicIcon className="h-4 w-4" />
-          <span>Transcription + Capture</span>
-        </div>
-        {recordingState === "complete" && (
-          <button
-            type="button"
-            onClick={handleDelete}
-            className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-600 dark:hover:bg-neutral-800"
-          >
-            <TrashIcon className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Not Supported Warning */}
-      {!isSupported && (
-        <div className="rounded-md bg-yellow-50 p-3 text-sm text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-200">
-          <strong>Browser not supported:</strong>{" "}
-          {!whisper.isSupported
-            ? "Microphone access not available. Try Chrome, Edge, or Safari."
-            : "Screen/camera capture not available."}
-        </div>
-      )}
-
-      {/* Model Preload Toast */}
-      {isSupported && recordingState === "idle" && !whisper.isModelLoaded && !whisper.isModelLoading && (
-        <div className="mb-3 flex items-center justify-between rounded-md bg-blue-50 px-3 py-2 dark:bg-blue-900/30">
-          <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300">
-            <DownloadIcon className="h-4 w-4" />
-            <span>Whisper {whisperModel} not loaded ({MODEL_SIZES[whisperModel] || "~1GB"})</span>
+    <NodeViewWrapper className="transcription-capture-wrapper my-4" data-drag-handle="">
+      <div className="transcription-capture-content rounded-xl border border-neutral-200/80 bg-gradient-to-b from-white to-neutral-50/80 shadow-sm dark:border-neutral-700/60 dark:from-neutral-800 dark:to-neutral-900/80">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-neutral-700/50">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-red-500 to-pink-500 text-white shadow-sm">
+              <MicIcon className="h-3.5 w-3.5" />
+            </div>
+            <span className="text-sm font-medium text-neutral-700 dark:text-neutral-200">Voice Memo</span>
           </div>
-          <button
-            type="button"
-            onClick={() => whisper.loadModel()}
-            className="rounded bg-blue-500 px-3 py-1 text-xs font-medium text-white transition hover:bg-blue-600"
-          >
-            Preload Now
-          </button>
+          {recordingState === "complete" && (
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="rounded-lg p-1.5 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-700 dark:hover:text-neutral-300"
+            >
+              <TrashIcon className="h-4 w-4" />
+            </button>
+          )}
         </div>
-      )}
 
-      {/* Idle State */}
-      {isSupported && recordingState === "idle" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <button
-            type="button"
-            onClick={handleStartRecording}
-            disabled={whisper.isModelLoading}
-            className="flex items-center gap-2 rounded-full bg-red-500 px-6 py-3 text-white transition hover:bg-red-600 disabled:opacity-50"
-          >
-            <MicIcon className="h-5 w-5" />
-            {whisper.isModelLoading ? "Loading Whisper..." : whisper.isModelLoaded ? "Start Recording" : "Start Recording (will download model)"}
-          </button>
-          {whisper.isModelLoading && (
-            <div className="flex flex-col items-center gap-2">
-              <div className="h-2 w-48 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-                <div
-                  className="h-full bg-blue-500 transition-all"
-                  style={{ width: `${whisper.modelLoadProgress}%` }}
-                />
+        <div className="p-4">
+          {/* Not Supported Warning */}
+          {!isSupported && (
+            <div className="flex items-start gap-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-900/20">
+              <div className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-800/50">
+                <span className="text-xs">⚠️</span>
               </div>
-              <div className="text-sm text-neutral-500">
-                Downloading Whisper model... {whisper.modelLoadProgress}%
+              <div className="text-sm text-amber-800 dark:text-amber-200">
+                <span className="font-medium">Browser not supported.</span>{" "}
+                {!whisper.isSupported
+                  ? "Microphone access not available. Try Chrome, Edge, or Safari."
+                  : "Screen/camera capture not available."}
               </div>
             </div>
           )}
-          {whisper.error && (
-            <div className="text-sm text-red-500">{whisper.error}</div>
-          )}
-        </div>
-      )}
 
-      {/* Recording State */}
-      {recordingState === "recording" && (
-        <RecordingStateUI
-          whisper={whisper}
-          handleCapture={handleCapture}
-          handleStopRecording={handleStopRecording}
-          isCapturing={isCapturing}
-          screenCapture={screenCapture}
-          webcamCapture={webcamCapture}
-        />
-      )}
-
-      {/* Processing State */}
-      {recordingState === "processing" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-neutral-300 border-t-blue-500" />
-          <span className="text-sm text-neutral-500">Processing transcription...</span>
-        </div>
-      )}
-
-      {/* Complete State */}
-      {recordingState === "complete" && (
-        <div className="flex flex-col gap-4">
-          {/* BeReal Captures */}
-          {(screenCapture || webcamCapture) && (
-            <div className="flex gap-3">
-              {screenCapture && (
-                <div className="flex-1">
-                  <div className="mb-1 text-xs font-medium text-neutral-500">Screen</div>
-                  <img
-                    src={screenCapture}
-                    alt="Screen capture"
-                    className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700"
-                  />
+          {/* Model Preload Banner */}
+          {isSupported && recordingState === "idle" && (
+            <div className="mb-4 overflow-hidden rounded-lg bg-blue-50/80 dark:bg-blue-900/20">
+              <div className="flex items-center justify-between px-3 py-2.5">
+                <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300">
+                  {whisper.isModelLoaded || preloadState.progress === 100 ? (
+                    <CheckIcon className="h-4 w-4 text-green-600" />
+                  ) : (
+                    <CloudIcon className="h-4 w-4" />
+                  )}
+                  <span>
+                    {preloadState.isLoading || whisper.isModelLoading
+                      ? preloadState.status || "Loading..."
+                      : whisper.isModelLoaded || preloadState.progress === 100
+                        ? `Whisper ${whisperModel} ready`
+                        : `Whisper ${whisperModel} (${MODEL_SIZES[whisperModel] || "~1GB"})`}
+                  </span>
                 </div>
-              )}
-              {webcamCapture && (
-                <div className="flex-1">
-                  <div className="mb-1 text-xs font-medium text-neutral-500">Webcam</div>
-                  <img
-                    src={webcamCapture}
-                    alt="Webcam capture"
-                    className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700"
+                {!preloadState.isLoading && !whisper.isModelLoading && !whisper.isModelLoaded && preloadState.progress !== 100 && (
+                  <button
+                    type="button"
+                    onClick={() => whisper.loadModel()}
+                    className="rounded-md bg-blue-500 px-3 py-1 text-xs font-medium text-white shadow-sm transition hover:bg-blue-600"
+                  >
+                    Preload
+                  </button>
+                )}
+                {(preloadState.isLoading || whisper.isModelLoading) && (
+                  <span className="text-xs font-medium tabular-nums text-blue-600 dark:text-blue-400">
+                    {preloadState.progress || whisper.modelLoadProgress}%
+                  </span>
+                )}
+                {(whisper.isModelLoaded || preloadState.progress === 100) && !preloadState.isLoading && !whisper.isModelLoading && (
+                  <span className="text-xs font-medium text-green-600 dark:text-green-400">
+                    Ready
+                  </span>
+                )}
+              </div>
+              {/* Progress bar */}
+              {(preloadState.isLoading || whisper.isModelLoading) && (
+                <div className="h-1 w-full bg-blue-100 dark:bg-blue-800/50">
+                  <div
+                    className="h-full bg-blue-500 transition-all duration-300"
+                    style={{ width: `${preloadState.progress || whisper.modelLoadProgress}%` }}
                   />
                 </div>
               )}
             </div>
           )}
 
-          {/* Capture timestamp */}
-          {capturedAt && (
-            <div className="text-xs text-neutral-400">
-              Captured at {new Date(capturedAt).toLocaleString()}
+          {/* Idle State */}
+          {isSupported && recordingState === "idle" && (
+            <div className="flex flex-col items-center gap-4 py-6">
+              <button
+                type="button"
+                onClick={handleStartRecording}
+                disabled={whisper.isModelLoading}
+                className="group relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-pink-500 text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl disabled:opacity-50 disabled:hover:scale-100"
+              >
+                <MicIcon className="h-7 w-7" />
+                <span className="absolute inset-0 rounded-full bg-white/20 opacity-0 transition group-hover:opacity-100" />
+              </button>
+              <div className="text-center">
+                <div className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
+                  {whisper.isModelLoading ? "Loading model..." : whisper.isModelLoaded ? "Tap to record" : "Tap to record"}
+                </div>
+                {!whisper.isModelLoaded && !whisper.isModelLoading && (
+                  <div className="mt-1 text-xs text-neutral-500">Model will download on first use</div>
+                )}
+              </div>
+              {whisper.isModelLoading && (
+                <div className="flex w-full max-w-xs flex-col items-center gap-2">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all"
+                      style={{ width: `${whisper.modelLoadProgress}%` }}
+                    />
+                  </div>
+                  <div className="text-xs text-neutral-500">
+                    Downloading... {whisper.modelLoadProgress}%
+                  </div>
+                </div>
+              )}
+              {whisper.error && (
+                <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+                  {whisper.error}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Audio Player */}
-          {audioData && (
-            <AudioPlayer audioData={audioData} audioRef={audioRef} />
+          {/* Recording State */}
+          {recordingState === "recording" && (
+            <RecordingStateUI
+              whisper={whisper}
+              handleCapture={handleCapture}
+              handleStopRecording={handleStopRecording}
+              isCapturing={isCapturing}
+              screenCapture={screenCapture}
+              webcamCapture={webcamCapture}
+            />
           )}
 
-          {/* Transcript */}
-          {segments.length > 0 && (
-            <div className="rounded-lg bg-white p-4 dark:bg-neutral-800">
-              <div className="mb-2 text-xs font-medium text-neutral-500">Transcript</div>
-              <div className="space-y-2 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
-                {segments.map((segment, i) => (
-                  <p key={i}>{segment.text}</p>
-                ))}
+          {/* Processing State */}
+          {recordingState === "processing" && (
+            <div className="flex flex-col items-center gap-4 py-8">
+              <div className="relative h-10 w-10">
+                <div className="absolute inset-0 animate-spin rounded-full border-4 border-neutral-200 border-t-blue-500 dark:border-neutral-700" />
+              </div>
+              <div className="text-center">
+                <div className="text-sm font-medium text-neutral-700 dark:text-neutral-200">Processing</div>
+                <div className="text-xs text-neutral-500">Transcribing your audio...</div>
               </div>
             </div>
           )}
 
-          {/* No transcript */}
-          {segments.length === 0 && (
-            <div className="rounded-lg bg-neutral-100 p-4 dark:bg-neutral-800">
-              <div className="mb-3 text-center text-sm text-neutral-500">
-                No transcript available
-              </div>
-              <div className="flex flex-col items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRetryTranscription}
-                  disabled={isRetrying || !audioData}
-                  className="flex items-center gap-2 rounded-md bg-blue-500 px-4 py-2 text-sm text-white transition hover:bg-blue-600 disabled:opacity-50"
-                >
-                  <RefreshIcon className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
-                  {isRetrying ? "Retrying..." : "Retry Transcription"}
-                </button>
+          {/* Complete State */}
+          {recordingState === "complete" && (
+            <div className="flex flex-col gap-4">
+              {/* BeReal Captures */}
+              {(screenCapture || webcamCapture) && (
+                <div className="grid grid-cols-2 gap-3">
+                  {screenCapture && (
+                    <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+                      <img
+                        src={screenCapture}
+                        alt="Screen capture"
+                        className="w-full"
+                      />
+                    </div>
+                  )}
+                  {webcamCapture && (
+                    <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+                      <img
+                        src={webcamCapture}
+                        alt="Webcam capture"
+                        className="w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Capture timestamp */}
+              {capturedAt && (
                 <div className="text-xs text-neutral-400">
-                  Check browser console for detailed logs
+                  {new Date(capturedAt).toLocaleString()}
                 </div>
-              </div>
+              )}
+
+              {/* Audio Player */}
+              {audioData && (
+                <AudioPlayer audioData={audioData} audioRef={audioRef} />
+              )}
+
+              {/* Transcript */}
+              {segments.length > 0 && (
+                <div className="rounded-lg border border-neutral-100 bg-white p-4 dark:border-neutral-700/50 dark:bg-neutral-800/50">
+                  <div className="space-y-2 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+                    {segments.map((segment, i) => (
+                      <p key={i}>{segment.text}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* No transcript */}
+              {segments.length === 0 && (
+                <div className="rounded-lg border border-neutral-100 bg-neutral-50 p-4 dark:border-neutral-700/50 dark:bg-neutral-800/50">
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="text-sm text-neutral-500">No transcript available</div>
+                    <button
+                      type="button"
+                      onClick={handleRetryTranscription}
+                      disabled={isRetrying || !audioData}
+                      className="flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
+                    >
+                      <RefreshIcon className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
+                      {isRetrying ? "Retrying..." : "Retry"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+      </div>
     </NodeViewWrapper>
   );
 }
@@ -551,6 +614,22 @@ function DownloadIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+    </svg>
+  );
+}
+
+function CloudIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+    </svg>
+  );
+}
+
+function CheckIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
     </svg>
   );
 }
@@ -663,19 +742,19 @@ function ScrollingWaveform({
 
   return (
     <div
-      className="relative overflow-hidden rounded-lg bg-red-50 dark:bg-red-900/20"
+      className="relative overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800"
       style={{ width, height, minWidth: width, minHeight: height }}
     >
       <canvas ref={canvasRef} style={{ width, height }} />
       {/* Left fade */}
       <div
-        className="pointer-events-none absolute left-0 top-0 h-full w-4"
-        style={{ background: "linear-gradient(to right, rgb(254 242 242), transparent)" }}
+        className="pointer-events-none absolute left-0 top-0 h-full w-6"
+        style={{ background: "linear-gradient(to right, rgb(245 245 245), transparent)" }}
       />
       {/* Right fade */}
       <div
-        className="pointer-events-none absolute right-0 top-0 h-full w-4"
-        style={{ background: "linear-gradient(to left, rgb(254 242 242), transparent)" }}
+        className="pointer-events-none absolute right-0 top-0 h-full w-6"
+        style={{ background: "linear-gradient(to left, rgb(245 245 245), transparent)" }}
       />
     </div>
   );
@@ -702,20 +781,20 @@ function RecordingStateUI({
   return (
     <div className="flex flex-col gap-4">
       {/* Recording indicator with waveform */}
-      <div className="flex flex-col items-center gap-3 py-4">
-        <div className="flex items-center gap-3">
-          <span className="relative flex h-3 w-3">
+      <div className="flex flex-col items-center gap-4 py-4">
+        <div className="flex items-center gap-2">
+          <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
           </span>
-          <span className="text-lg font-medium text-red-500">Recording...</span>
+          <span className="text-sm font-medium text-red-500">Recording</span>
         </div>
         {/* Waveform visualization */}
         <ScrollingWaveform
           amplitude={amplitude}
           color="#ef4444"
-          height={40}
-          width={280}
+          height={48}
+          width={300}
           barWidth={3}
           gap={2}
           minBarHeight={4}
@@ -724,48 +803,52 @@ function RecordingStateUI({
 
       {/* Partial transcript */}
       {whisper.partialTranscript && (
-        <div className="rounded-md bg-white p-3 text-sm italic text-neutral-500 dark:bg-neutral-800">
+        <div className="rounded-lg border border-neutral-100 bg-white p-3 text-sm italic text-neutral-500 dark:border-neutral-700/50 dark:bg-neutral-800/50">
           {whisper.partialTranscript}
         </div>
       )}
 
       {/* Action buttons */}
-      <div className="flex items-center justify-center gap-3">
+      <div className="flex items-center justify-center gap-2">
         <button
           type="button"
           onClick={handleCapture}
           disabled={isCapturing}
-          className="flex items-center gap-2 rounded-md bg-blue-500 px-4 py-2 text-white transition hover:bg-blue-600 disabled:opacity-50"
+          className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-600"
         >
           <CameraIcon className="h-4 w-4" />
-          {isCapturing ? "Capturing..." : "Capture BeReal"}
+          {isCapturing ? "Capturing..." : "Capture"}
         </button>
         <button
           type="button"
           onClick={handleStopRecording}
-          className="flex items-center gap-2 rounded-md bg-neutral-700 px-4 py-2 text-white transition hover:bg-neutral-800"
+          className="flex items-center gap-2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
         >
           <StopIcon className="h-4 w-4" />
-          Stop Recording
+          Stop
         </button>
       </div>
 
       {/* Capture preview during recording */}
       {(screenCapture || webcamCapture) && (
-        <div className="mt-2 flex gap-2">
+        <div className="mt-1 grid grid-cols-2 gap-2">
           {screenCapture && (
-            <img
-              src={screenCapture}
-              alt="Screen capture"
-              className="h-24 w-auto rounded border border-neutral-200 dark:border-neutral-700"
-            />
+            <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+              <img
+                src={screenCapture}
+                alt="Screen capture"
+                className="h-20 w-full object-cover"
+              />
+            </div>
           )}
           {webcamCapture && (
-            <img
-              src={webcamCapture}
-              alt="Webcam capture"
-              className="h-24 w-auto rounded border border-neutral-200 dark:border-neutral-700"
-            />
+            <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+              <img
+                src={webcamCapture}
+                alt="Webcam capture"
+                className="h-20 w-full object-cover"
+              />
+            </div>
           )}
         </div>
       )}
@@ -967,7 +1050,7 @@ function AudioPlayer({
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 rounded-lg bg-neutral-100 p-4 dark:bg-neutral-800">
+      <div className="flex items-center gap-2 rounded-lg border border-neutral-100 bg-neutral-50 p-4 dark:border-neutral-700/50 dark:bg-neutral-800/50">
         <div className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-blue-500" />
         <span className="text-sm text-neutral-500">Analyzing audio...</span>
       </div>
@@ -975,21 +1058,21 @@ function AudioPlayer({
   }
 
   return (
-    <div className="rounded-lg bg-neutral-100 p-3 dark:bg-neutral-800">
+    <div className="rounded-lg border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-700/50 dark:bg-neutral-800/50">
       <div className="flex items-center gap-3">
         {/* Play/Pause button */}
         <button
           type="button"
           onClick={togglePlay}
-          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-blue-500 text-white transition hover:bg-blue-600"
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white shadow-sm transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
         >
           {isPlaying ? (
-            <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
               <rect x="6" y="4" width="4" height="16" rx="1" />
               <rect x="14" y="4" width="4" height="16" rx="1" />
             </svg>
           ) : (
-            <svg className="h-4 w-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M8 5v14l11-7z" />
             </svg>
           )}
@@ -999,28 +1082,27 @@ function AudioPlayer({
         <div
           ref={waveformRef}
           onClick={handleWaveformClick}
-          className="relative flex h-12 flex-1 cursor-pointer items-end gap-0.5 rounded bg-neutral-200/50 px-1 dark:bg-neutral-700/50"
+          className="relative flex h-10 flex-1 cursor-pointer items-end gap-px overflow-hidden rounded-md bg-neutral-200/50 px-1 dark:bg-neutral-700/50"
         >
           {waveformData.length > 0 ? (
             waveformData.map((amplitude, i) => {
               const isPlayed = i / waveformData.length < progress;
-              const barHeight = Math.max(amplitude * 40, 4); // 4px min, 40px max
+              const barHeight = Math.max(amplitude * 32, 3);
               return (
                 <div
                   key={i}
-                  className={`w-1 rounded-t-sm transition-colors ${
-                    isPlayed ? "bg-blue-500" : "bg-neutral-400 dark:bg-neutral-500"
+                  className={`w-0.5 rounded-full transition-colors ${
+                    isPlayed ? "bg-neutral-900 dark:bg-white" : "bg-neutral-400 dark:bg-neutral-500"
                   }`}
                   style={{ height: `${barHeight}px` }}
                 />
               );
             })
           ) : (
-            // Fallback: simple progress bar if no waveform data
             <div className="absolute inset-0 flex items-center px-1">
               <div className="h-1 flex-1 rounded bg-neutral-300 dark:bg-neutral-600">
                 <div
-                  className="h-full rounded bg-blue-500 transition-all"
+                  className="h-full rounded bg-neutral-900 transition-all dark:bg-white"
                   style={{ width: `${progress * 100}%` }}
                 />
               </div>
@@ -1029,13 +1111,12 @@ function AudioPlayer({
         </div>
 
         {/* Time display */}
-        <div className="flex-shrink-0 text-xs text-neutral-500 tabular-nums">
+        <div className="flex-shrink-0 text-xs font-medium tabular-nums text-neutral-500">
           {formatTime(currentTime)} / {formatTime(duration)}
         </div>
       </div>
 
-      {/* Hidden audio element */}
-      <audio ref={actualAudioRef} src={blobUrl || undefined} preload="auto" className="hidden" />
+      <audio ref={actualAudioRef as React.RefObject<HTMLAudioElement>} src={blobUrl || undefined} preload="auto" className="hidden" />
     </div>
   );
 }

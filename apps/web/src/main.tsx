@@ -4,10 +4,35 @@ import { RouterProvider, createRouter, createRootRoute, createRoute } from '@tan
 import { TanStackRouterDevtools } from '@tanstack/router-devtools'
 import App from './App'
 import Editor from './components/Editor'
+import { preloadWhisperOnIdle } from 'novel'
 import './styles/globals.css'
 import './styles/prosemirror.css'
 import '../../../packages/headless/node_modules/katex/dist/katex.min.css'
 import '../../../packages/headless/src/extensions/multi-file-editor/styles/multi-file-editor.css'
+import "novel/styles.css";
+
+// Register service worker for Whisper model caching
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw-whisper.js').then((reg) => {
+    console.log('[App] Whisper service worker registered:', reg.scope)
+  }).catch((err) => {
+    console.warn('[App] Service worker registration failed:', err)
+  })
+}
+
+// Preload Whisper distil-large-v3 model when browser is idle (~750MB, multilingual)
+preloadWhisperOnIdle({
+  model: 'distil-large-v3',
+  onProgress: (progress, status) => {
+    console.log(`[Whisper Preload] ${progress}% - ${status}`)
+  },
+  onComplete: () => {
+    console.log('[Whisper Preload] Model ready!')
+  },
+  onError: (err) => {
+    console.warn('[Whisper Preload] Failed:', err.message)
+  },
+})
 
 const rootRoute = createRootRoute({
   component: () => (

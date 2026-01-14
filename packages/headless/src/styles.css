@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* Scan all source files in this package for Tailwind classes */
+@source "./";
+
+/* Import the multi-file-editor custom styles */
+@import "./extensions/multi-file-editor/styles/multi-file-editor.css";
