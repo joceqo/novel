@@ -16,7 +16,7 @@ export const EditorBubbleItem = forwardRef<
 >(({ children, asChild, onSelect, ...rest }, ref) => {
   const { editor } = useCurrentEditor();
   const Comp = asChild ? Slot : "div";
-  t
+
   if (!editor) return null;
 
   return (

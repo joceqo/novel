@@ -113,3 +113,15 @@ export { createLowlight, common, all } from "lowlight";
 
 // Store and Atoms
 export { queryAtom, rangeAtom } from "./utils/atoms";
+
+// UI Components (Node Handle - replaces GlobalDragHandle)
+export {
+  NodeHandle,
+  useNodeHandle,
+  AddButton,
+  DragButton,
+  DEFAULT_NODE_CONFIG,
+  type NodeTagName,
+  type NodeOffsetConfig,
+  type NodeConfig,
+} from "./ui";

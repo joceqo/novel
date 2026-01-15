@@ -1,0 +1,17 @@
+mod whisper;
+
+use whisper::WhisperState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .manage(WhisperState::new())
+        .invoke_handler(tauri::generate_handler![
+            whisper::get_model_status,
+            whisper::download_model,
+            whisper::transcribe_audio,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

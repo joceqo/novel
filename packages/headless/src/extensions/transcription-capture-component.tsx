@@ -86,8 +86,18 @@ export function TranscriptionCaptureComponent({
 
   // Get custom transcribe callback from extension options (for desktop apps / custom APIs)
   const customTranscribe = extension?.options?.transcribe as
-    | ((audioBlob: Blob) => Promise<TranscriptSegment[]>)
+    | ((audioBlob: Blob, language?: string) => Promise<TranscriptSegment[]>)
     | undefined;
+
+  // Debug: log extension options on mount and when they change
+  useEffect(() => {
+    console.log(LOG_PREFIX, "Extension options:", {
+      hasExtension: !!extension,
+      hasOptions: !!extension?.options,
+      hasTranscribe: !!extension?.options?.transcribe,
+      transcribeType: typeof extension?.options?.transcribe,
+    });
+  }, [extension]);
 
   // Get global preload state
   const preloadState = usePreloadState();
@@ -190,36 +200,47 @@ export function TranscriptionCaptureComponent({
     const langToUse = language ?? selectedLanguage;
     console.log(LOG_PREFIX, "=== RETRY TRANSCRIPTION START ===");
     console.log(LOG_PREFIX, "Language:", langToUse);
+    console.log(LOG_PREFIX, "Using custom transcribe:", !!customTranscribe);
 
     setIsRetrying(true);
 
     try {
-      // Load model if not already loaded
-      if (!whisper.isModelLoaded) {
-        console.log(LOG_PREFIX, "Model not loaded, loading now...");
-        const loaded = await whisper.loadModel();
-        if (!loaded) {
-          console.error(LOG_PREFIX, "Failed to load model for retry");
-          return;
-        }
-      }
-
-      // Convert base64 back to ArrayBuffer
+      // Convert base64 data URL back to Blob
       const response = await fetch(audioData);
       const audioBlob = await response.blob();
-      const arrayBuffer = await audioBlob.arrayBuffer();
 
-      // Use worker for transcription (supports language parameter)
-      const workerSegments = await transcribeWithWorker(arrayBuffer, {
-        task: "transcribe",
-        language: langToUse === "auto" ? undefined : langToUse,
-      });
+      let newSegments: TranscriptSegment[];
 
-      const newSegments: TranscriptSegment[] = workerSegments.map((seg) => ({
-        text: seg.text,
-        start: seg.start,
-        end: seg.end,
-      }));
+      // Use custom transcribe callback if available (for Tauri/desktop apps)
+      if (customTranscribe) {
+        console.log(LOG_PREFIX, "Using custom transcribe callback with language:", langToUse);
+        newSegments = await customTranscribe(audioBlob, langToUse);
+      } else {
+        // Fall back to browser whisper worker
+        console.log(LOG_PREFIX, "Using browser whisper worker...");
+
+        // Load model if not already loaded
+        if (!whisper.isModelLoaded) {
+          console.log(LOG_PREFIX, "Model not loaded, loading now...");
+          const loaded = await whisper.loadModel();
+          if (!loaded) {
+            console.error(LOG_PREFIX, "Failed to load model for retry");
+            return;
+          }
+        }
+
+        const arrayBuffer = await audioBlob.arrayBuffer();
+        const workerSegments = await transcribeWithWorker(arrayBuffer, {
+          task: "transcribe",
+          language: langToUse === "auto" ? undefined : langToUse,
+        });
+
+        newSegments = workerSegments.map((seg) => ({
+          text: seg.text,
+          start: seg.start,
+          end: seg.end,
+        }));
+      }
 
       console.log(LOG_PREFIX, "Transcription result:", newSegments);
 
@@ -233,7 +254,7 @@ export function TranscriptionCaptureComponent({
     } finally {
       setIsRetrying(false);
     }
-  }, [audioData, isRetrying, selectedLanguage, whisper, updateAttributes]);
+  }, [audioData, isRetrying, selectedLanguage, whisper, updateAttributes, customTranscribe]);
 
   // Handle language change
   const handleLanguageChange = useCallback((newLanguage: string) => {
@@ -906,6 +927,8 @@ function useAudioAmplitude(stream: MediaStream | null): number {
 }
 
 // Waveform-based audio player component
+// NOTE: Uses data URLs directly instead of blob URLs because Safari/WKWebView
+// has blob URL restrictions that cause "WebKitBlobResource error 1"
 function AudioPlayer({
   audioData,
   audioRef,
@@ -913,7 +936,6 @@ function AudioPlayer({
   audioData: string;
   audioRef: React.RefObject<HTMLAudioElement | null>;
 }) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [waveformData, setWaveformData] = useState<number[]>([]);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -936,50 +958,24 @@ function AudioPlayer({
   const audioDataHashRef = useRef<string | null>(null);
   const hasGeneratedWaveformRef = useRef(false);
 
-  // Create blob URL immediately so player can work
+  // Generate waveform in background (non-blocking)
+  // Uses data URL directly - no blob URL conversion needed
   useEffect(() => {
     // Skip if same audioData
-    if (audioDataHashRef.current === audioData && blobUrl) {
-      console.log("[AudioPlayer] Same audioData, skipping blob creation");
+    if (audioDataHashRef.current === audioData && hasGeneratedWaveformRef.current) {
+      console.log("[AudioPlayer] Waveform already generated, skipping");
       return;
     }
     audioDataHashRef.current = audioData;
     hasGeneratedWaveformRef.current = false;
 
-    let url: string | null = null;
-
-    const createUrl = async () => {
-      console.log("[AudioPlayer] Creating blob URL...");
-      const response = await fetch(audioData);
-      const blob = await response.blob();
-      url = URL.createObjectURL(blob);
-      setBlobUrl(url);
-      console.log("[AudioPlayer] Blob URL created");
-    };
-
-    createUrl();
-
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [audioData, blobUrl]);
-
-  // Generate waveform in background (non-blocking)
-  useEffect(() => {
-    if (!blobUrl) return;
-
-    // Skip if already generated for this blob
-    if (hasGeneratedWaveformRef.current) {
-      console.log("[AudioPlayer] Waveform already generated, skipping");
-      return;
-    }
-
     let cancelled = false;
 
     const generateWaveform = async () => {
       try {
-        console.log("[AudioPlayer] Generating waveform...");
-        const response = await fetch(blobUrl);
+        console.log("[AudioPlayer] Generating waveform from data URL...");
+        // Fetch data URL directly - works in all browsers including Safari/WKWebView
+        const response = await fetch(audioData);
         const arrayBuffer = await response.arrayBuffer();
         const audioContext = new AudioContext();
         const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
@@ -1025,7 +1021,7 @@ function AudioPlayer({
     return () => {
       cancelled = true;
     };
-  }, [blobUrl]);
+  }, [audioData]);
 
   // Track playback time
   useEffect(() => {
@@ -1060,9 +1056,9 @@ function AudioPlayer({
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
     };
-  }, [actualAudioRef, blobUrl]);
+  }, [actualAudioRef, audioData]);
 
-  const togglePlay = useCallback(() => {
+  const togglePlay = useCallback(async () => {
     console.log("[AudioPlayer] togglePlay called, id:", mountIdRef.current, "isPlaying:", isPlaying);
     const audio = actualAudioRef.current;
     if (!audio) {
@@ -1073,9 +1069,29 @@ function AudioPlayer({
     if (isPlaying) {
       audio.pause();
     } else {
-      audio.play();
+      try {
+        await audio.play();
+      } catch (err) {
+        console.error("[AudioPlayer] Play error:", err);
+        // Safari/WKWebView may not support data URLs for audio
+        // Try creating a blob URL as fallback
+        if (audioData && audioData.startsWith("data:")) {
+          try {
+            console.log("[AudioPlayer] Trying blob URL fallback...");
+            const response = await fetch(audioData);
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            audio.src = blobUrl;
+            await audio.play();
+            // Clean up blob URL after playback ends
+            audio.addEventListener("ended", () => URL.revokeObjectURL(blobUrl), { once: true });
+          } catch (fallbackErr) {
+            console.error("[AudioPlayer] Blob fallback also failed:", fallbackErr);
+          }
+        }
+      }
     }
-  }, [actualAudioRef, isPlaying]);
+  }, [actualAudioRef, isPlaying, audioData]);
 
   const handleWaveformClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1100,6 +1116,7 @@ function AudioPlayer({
   const progress = duration > 0 ? currentTime / duration : 0;
 
   // Show player immediately - waveform loads in background
+  // Uses data URL directly for audio src (avoids Safari/WKWebView blob URL issues)
   return (
     <div className="rounded-lg border border-neutral-100 bg-neutral-50 p-3 dark:border-neutral-700/50 dark:bg-neutral-800/50">
       <div className="flex items-center gap-3">
@@ -1107,7 +1124,7 @@ function AudioPlayer({
         <button
           type="button"
           onClick={togglePlay}
-          disabled={!blobUrl}
+          disabled={!audioData}
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white shadow-sm transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
         >
           {isPlaying ? (
@@ -1160,7 +1177,8 @@ function AudioPlayer({
         </div>
       </div>
 
-      <audio ref={actualAudioRef as React.RefObject<HTMLAudioElement>} src={blobUrl || undefined} preload="auto" className="hidden" />
+      {/* Use data URL directly - avoids Safari/WKWebView blob URL restrictions */}
+      <audio ref={actualAudioRef as React.RefObject<HTMLAudioElement>} src={audioData} preload="auto" className="hidden" />
     </div>
   );
 }

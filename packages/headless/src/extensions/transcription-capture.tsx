@@ -25,9 +25,9 @@ export interface TranscriptionCaptureOptions {
   /**
    * Custom transcription function - bypasses built-in browser Whisper.
    * Use this for desktop apps with local Whisper binary or external APIs.
-   * Receives the audio blob and should return transcript segments.
+   * Receives the audio blob and optional language code (e.g., "french", "english").
    */
-  transcribe?: (audioBlob: Blob) => Promise<TranscriptSegment[]>;
+  transcribe?: (audioBlob: Blob, language?: string) => Promise<TranscriptSegment[]>;
   /** JPEG quality for captures (0-1) */
   captureQuality?: number;
   /** Max width for captured images */

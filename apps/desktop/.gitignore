@@ -1,0 +1,19 @@
+# Build outputs
+dist/
+dist-node/
+
+# Tauri
+src-tauri/target/
+
+# Dependencies
+node_modules/
+
+# IDE
+.idea/
+*.swp
+*.swo
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
